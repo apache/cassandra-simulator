@@ -1,0 +1,27 @@
+def asmJarTask = project(':simulator-asm').tasks.named('jar')
+
+task bootstrapJar(type: Jar, dependsOn: compileJava) {
+    archiveFileName = 'integration-test-bootstrap.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.main.output
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+test {
+    dependsOn ':simulator-asm:jar', bootstrapJar
+    doFirst {
+        def asmJar = asmJarTask.get().archiveFile.get().asFile
+        jvmArgs "-javaagent:${asmJar}"
+        jvmArgs "-Xbootclasspath/a:${bootstrapJar.archiveFile.get().asFile}"
+    }
+    jvmArgs '-ea'
+}
+
+dependencies {
+    implementation project(':simulator-context')
+    implementation project(':simulator-core')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+}

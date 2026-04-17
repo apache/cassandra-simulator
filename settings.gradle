@@ -1,0 +1,5 @@
+rootProject.name = 'standalone-simulator'
+include 'simulator-context'
+include 'simulator-asm'
+include 'simulator-core'
+include 'integration-test'
