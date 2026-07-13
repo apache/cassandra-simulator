@@ -1,0 +1,38 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations.configureEach {
+    exclude group: 'ch.qos.logback'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+dependencies {
+    implementation fileTree(dir: '../build/lib/jars', exclude: ['logback-*.jar', 'slf4j-api-*.jar'])
+    implementation files('../build/classes/main', '../modules/accord/accord-core/build/classes/java/main')
+
+    testImplementation files('../build/test/classes', '../modules/accord/accord-core/build/classes/java/test')
+    implementation 'org.slf4j:slf4j-api:1.7.36'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.assertj:assertj-core:3.26.3'
+    testImplementation 'org.quicktheories:quicktheories:0.26'
+    runtimeOnly 'org.slf4j:slf4j-nop:1.7.36'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnit()
+    jvmArgs '--add-exports=java.base/sun.nio.ch=ALL-UNNAMED',
+            '--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED',
+            '--add-opens=java.base/java.io=ALL-UNNAMED',
+            '--add-opens=java.base/sun.nio.ch=ALL-UNNAMED'
+}
