@@ -37,7 +37,7 @@ import io.netty.util.internal.DefaultPriorityQueue;
 import io.netty.util.internal.PriorityQueue;
 import io.netty.util.internal.PriorityQueueNode;
 
-import static org.apache.cassandra.config.SimulatorProperties.TEST_SIMULATOR_DEBUG;
+import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 import static org.apache.cassandra.simulator.Action.Modifier.DAEMON;
 import static org.apache.cassandra.simulator.Action.Modifier.ORPHAN;
 import static org.apache.cassandra.simulator.Action.Modifier.ORPHAN_TO_GRANDPARENT;

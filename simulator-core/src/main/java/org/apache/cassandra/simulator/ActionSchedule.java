@@ -45,7 +45,7 @@ import org.apache.cassandra.simulator.utils.Throwables;
 import io.netty.util.internal.DefaultPriorityQueue;
 import io.netty.util.internal.PriorityQueue;
 
-import static org.apache.cassandra.config.SimulatorProperties.TEST_SIMULATOR_DEBUG;
+import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 import static org.apache.cassandra.simulator.Action.Modifier.DAEMON;
 import static org.apache.cassandra.simulator.Action.Modifier.STREAM;
 import static org.apache.cassandra.simulator.Action.Phase.CONSEQUENCE;

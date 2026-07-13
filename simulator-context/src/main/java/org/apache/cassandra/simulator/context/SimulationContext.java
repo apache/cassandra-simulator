@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * A single isolated execution context.
  *
- * Each context owns a dedicated {@link InstanceClassLoader} and a thread pool
+ * Each context owns a dedicated IsolatedClassLoader and a thread pool
  * whose threads have that classloader set as their context classloader (CCL).
  * Code dispatched via {@link #runOn} is serialized into this classloader and
  * executed there; the return value is serialized back so the caller receives
@@ -47,7 +47,7 @@ public class SimulationContext extends IsolatedExecutor
     // app lives inside the isolated CL after startup
     private SimulatedApp app;
 
-    public SimulationContext(int id, InstanceClassLoader classLoader, ThreadGroup threadGroup)
+    public SimulationContext(int id, IsolatedClassLoader classLoader, ThreadGroup threadGroup)
     {
         super("context" + id, classLoader, createExecutor(id, classLoader, threadGroup), DEFAULT_SHUTDOWN_EXECUTOR);
         this.id = id;
@@ -143,9 +143,9 @@ public class SimulationContext extends IsolatedExecutor
 
     // ── Internal ──────────────────────────────────────────────────────────────
 
-    public InstanceClassLoader instanceClassLoader()
+    public IsolatedClassLoader instanceClassLoader()
     {
-        return (InstanceClassLoader) classLoader;
+        return (IsolatedClassLoader) classLoader;
     }
 
     private static ExecutorService createExecutor(int id, ClassLoader classLoader, ThreadGroup threadGroup)

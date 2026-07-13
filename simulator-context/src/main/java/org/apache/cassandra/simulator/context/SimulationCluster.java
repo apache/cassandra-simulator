@@ -27,14 +27,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
  * Creates and manages a group of {@link SimulationContext} instances.
  *
  * All contexts share one parent classloader for explicitly-shared and default-shared classes.
- * Each context gets its own {@link InstanceClassLoader} for isolated classes.
+ * Each context gets its own IsolatedClassLoader for isolated classes.
  * Contexts are numbered 1..n.
  *
  * @param <C> context type
@@ -45,7 +44,7 @@ public class SimulationCluster<C extends SimulationContext> implements AutoClose
     @FunctionalInterface
     public interface ContextFactory<C extends SimulationContext>
     {
-        C create(int id, InstanceClassLoader classLoader, ThreadGroup threadGroup);
+        C create(int id, IsolatedClassLoader classLoader, ThreadGroup threadGroup);
     }
 
     private final List<C> contexts;
@@ -86,18 +85,11 @@ public class SimulationCluster<C extends SimulationContext> implements AutoClose
         Set<String> isolatedNames = classNames(isolatedClasses);
         Set<String> sharedNames   = classNames(sharedClasses);
 
-        // Incorporate the default filter so that explicit isolation always wins over
-        // package-prefix defaults.  Order of precedence:
-        //   1. isolatedClasses[] / @Isolated → never shared
-        //   2. sharedClasses[]   / @Shared   → always shared
-        //   3. DEFAULT_SHARED_FILTER         → JVM + framework defaults
-        //   4. anything else                 → isolated (own copy per context)
-        Predicate<String> defaultFilter = InstanceClassLoader.getDefaultSharedFilter();
-        Predicate<String> loadShared = name -> {
-            if (isolatedNames.contains(name)) return false;
-            if (sharedNames.contains(name))   return true;
-            return defaultFilter.test(name);
-        };
+        ClassLoadingPolicy policy = ClassLoadingPolicy.builder(sharedClassLoader)
+                                                      .withIsolatedClasses(isolatedNames)
+                                                      .withSharedClasses(sharedNames)
+                                                      .withDefaultSharedFilter(IsolatedClassLoader.getDefaultSharedFilter())
+                                                      .build();
 
         List<C> mutable = new ArrayList<>();
         ThreadGroup clusterGroup = new ThreadGroup(UUID.randomUUID().toString());
@@ -106,7 +98,7 @@ public class SimulationCluster<C extends SimulationContext> implements AutoClose
         {
             int id = i;
             ThreadGroup threadGroup = new ThreadGroup(clusterGroup, "context" + id);
-            InstanceClassLoader cl  = new InstanceClassLoader(1, id, classpath, sharedClassLoader, loadShared, null);
+            IsolatedClassLoader cl = new IsolatedClassLoader(1, id, classpath, sharedClassLoader, policy, null);
             mutable.add(factory.create(id, cl, threadGroup));
         }
 
@@ -117,7 +109,7 @@ public class SimulationCluster<C extends SimulationContext> implements AutoClose
                               .map(SimulationContext::instanceClassLoader)
                               .distinct()
                               .count() == n
-               : "each context must have its own distinct InstanceClassLoader";
+               : "each context must have its own distinct IsolatedClassLoader";
 
         return result;
     }
@@ -179,5 +171,9 @@ public class SimulationCluster<C extends SimulationContext> implements AutoClose
         for (Class<?> c : sharedClasses)
             assert c.getAnnotation(Isolated.class) == null
                    : "class " + c.getName() + " is annotated @Isolated but listed in sharedClasses[]";
+
+        for (Class<?> c : isolatedClasses)
+            assert c.getAnnotation(Shared.class) == null
+                   : "class " + c.getName() + " is annotated @Shared but listed in isolatedClasses[]";
     }
 }

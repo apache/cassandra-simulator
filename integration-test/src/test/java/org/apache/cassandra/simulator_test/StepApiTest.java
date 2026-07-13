@@ -52,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <h2>Shared state</h2>
  *
  * {@link SharedTestState} lives in {@code org.apache.cassandra.simulator.context}, which
- * {@link org.apache.cassandra.simulator.context.InstanceClassLoader#DEFAULT_SHARED_FILTER}
+ * {@link org.apache.cassandra.simulator.context.IsolatedClassLoader#DEFAULT_SHARED_FILTER}
  * marks as always-shared.  The <em>same</em> {@code Class} object (and therefore the same
  * static {@code AtomicInteger} instances) is seen from both the outer test thread and from
  * code running inside the instance classloader.  No serialization barrier applies to

@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.simulator.tests;
+package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
@@ -77,8 +77,8 @@ public class SimulationContextClassRoutingTest
     {
         String loaderName = cluster.get(1).runOn(() -> ForceIsolated.class.getClassLoader().toString());
 
-        assertTrue(loaderName.contains("InstanceClassLoader"),
-                   "ForceIsolated must be loaded by InstanceClassLoader, got: " + loaderName);
+        assertTrue(loaderName.contains("IsolatedClassLoader"),
+                   "ForceIsolated must be loaded by IsolatedClassLoader, got: " + loaderName);
     }
 
     // ── TC-4.2 ───────────────────────────────────────────────────────────────

@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.simulator.tests;
+package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 

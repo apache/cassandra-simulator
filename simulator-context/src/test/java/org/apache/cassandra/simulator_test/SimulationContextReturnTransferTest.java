@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.simulator.tests;
+package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
@@ -93,7 +93,7 @@ public class SimulationContextReturnTransferTest
     // ── TC-2.2 ───────────────────────────────────────────────────────────────
 
     @Test
-    public void returnValueClassLoaderIsNotInstanceClassLoader()
+    public void returnValueClassLoaderIsNotIsolatedClassLoader()
     {
         Box result    = cluster.get(1).runOn(() -> new Box(7));
         ClassLoader instanceCL = cluster.get(1).instanceClassLoader();

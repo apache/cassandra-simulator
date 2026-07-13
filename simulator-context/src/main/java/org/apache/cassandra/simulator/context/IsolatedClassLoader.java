@@ -27,32 +27,17 @@ import java.util.function.Predicate;
 /**
  * Per-context classloader that isolates application classes from other contexts and from
  * the host JVM.
- *
- * Application classes are loaded independently from {@code urls} and passed through the
- * ASM transformer, giving each context its own copy with independent static state and
- * rewritten call sites.
- *
- * JDK classes, the simulator framework ({@code org.apache.cassandra.simulator.context.*}),
- * and logging classes are excluded: they are delegated to {@code sharedClassLoader} and
- * reach the JVM unmodified, so every context and the host thread share a single
- * {@code Class} object for them.
- *
- * {@link #getDefaultSharedFilter()} enumerates the packages that are always shared.
  */
-public class InstanceClassLoader extends URLClassLoader
+public class IsolatedClassLoader extends URLClassLoader
 {
-    /** Generation counter — incremented on context restart so restarted contexts get a fresh loader. */
     public final int generation;
-
-    /** 1-based context identifier. */
     public final int id;
 
     private final ClassLoader sharedClassLoader;
-    private final Predicate<String> loadShared;
+    private final ClassLoadingPolicy policy;
     private final IClassTransformer transformer;
 
-    // Packages that are always loaded from the shared/bootstrap classloader.
-    private static final Predicate<String> DEFAULT_SHARED_FILTER = name ->
+    static final Predicate<String> DEFAULT_SHARED_FILTER = name ->
         name.startsWith("java.")
         || name.startsWith("javax.")
         || name.startsWith("jdk.")
@@ -60,29 +45,28 @@ public class InstanceClassLoader extends URLClassLoader
         || name.startsWith("com.sun.")
         || name.startsWith("org.xml.")
         || name.startsWith("org.w3c.")
-        // simulator framework classes must be shared so cross-CL method calls work
         || name.startsWith("org.apache.cassandra.simulator.context.")
-        // logging is shared so output goes to one place
         || name.startsWith("org.slf4j.")
         || name.startsWith("ch.qos.logback.");
 
-    public InstanceClassLoader(int generation, int id, URL[] urls,
+    public IsolatedClassLoader(int generation, int id, URL[] urls,
                                ClassLoader sharedClassLoader,
-                               Predicate<String> loadShared,
+                               ClassLoadingPolicy policy,
                                IClassTransformer transformer)
     {
         super(urls, null /* no parent — we route explicitly */);
 
-        assert urls != null && urls.length > 0 : "InstanceClassLoader for context " + id + " has empty classpath";
+        assert urls != null && urls.length > 0 : "IsolatedClassLoader for context " + id + " has empty classpath";
         assert sharedClassLoader != null        : "sharedClassLoader must not be null";
+        assert policy != null                   : "policy must not be null";
         assert generation >= 0                  : "generation must be non-negative, got " + generation;
         assert id >= 1                          : "context id must be 1-based, got " + id;
 
-        this.generation       = generation;
-        this.id               = id;
+        this.generation = generation;
+        this.id = id;
         this.sharedClassLoader = sharedClassLoader;
-        this.loadShared       = loadShared;
-        this.transformer      = transformer;
+        this.policy = policy;
+        this.transformer = transformer;
     }
 
     @Override
@@ -94,10 +78,7 @@ public class InstanceClassLoader extends URLClassLoader
             if (cached != null)
                 return cached;
 
-            // Delegate to the shared classloader when the predicate says so.
-            // The predicate already incorporates DEFAULT_SHARED_FILTER; explicit
-            // isolation always takes priority over package-prefix defaults.
-            if (loadShared.test(name))
+            if (policy.isShared(name))
             {
                 Class<?> c = sharedClassLoader.loadClass(name);
                 assert isSharedOrBootstrap(c)
@@ -105,10 +86,9 @@ public class InstanceClassLoader extends URLClassLoader
                 return c;
             }
 
-            // Load from our own URLs, applying optional bytecode transformation.
             Class<?> c = findAndDefine(name);
             assert c.getClassLoader() == this
-                   : "class '" + name + "' routed to instance CL but loaded by " + c.getClassLoader();
+                   : "class '" + name + "' routed to isolated CL but loaded by " + c.getClassLoader();
 
             if (resolve)
                 resolveClass(c);
@@ -140,20 +120,15 @@ public class InstanceClassLoader extends URLClassLoader
         }
     }
 
-    /** Returns true if {@code c} was loaded by the shared or a bootstrap/platform classloader. */
     private boolean isSharedOrBootstrap(Class<?> c)
     {
         ClassLoader cl = c.getClassLoader();
-        return cl == null                                    // bootstrap
+        return cl == null
                || cl == ClassLoader.getPlatformClassLoader()
                || cl == ClassLoader.getSystemClassLoader()
                || cl == sharedClassLoader;
     }
 
-    /**
-     * Returns the predicate that is always applied before the caller-supplied one.
-     * Covers JVM internals and the simulator framework itself.
-     */
     public static Predicate<String> getDefaultSharedFilter()
     {
         return DEFAULT_SHARED_FILTER;
@@ -162,6 +137,6 @@ public class InstanceClassLoader extends URLClassLoader
     @Override
     public String toString()
     {
-        return "InstanceClassLoader{id=" + id + ", generation=" + generation + "}";
+        return "IsolatedClassLoader{id=" + id + ", generation=" + generation + '}';
     }
 }

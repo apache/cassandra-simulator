@@ -39,9 +39,10 @@ import java.util.function.Supplier;
 
 import org.apache.cassandra.simulator.asm.InterceptAsClassTransformer;
 import org.apache.cassandra.simulator.asm.InterceptRule;
+import org.apache.cassandra.simulator.context.ClassLoadingPolicy;
 import org.apache.cassandra.simulator.context.IClassTransformer;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor;
-import org.apache.cassandra.simulator.context.InstanceClassLoader;
+import org.apache.cassandra.simulator.context.IsolatedClassLoader;
 import org.apache.cassandra.simulator.context.IsolatedExecutor;
 import org.apache.cassandra.simulator.step.Session;
 import org.apache.cassandra.simulator.systems.InterceptedExecution;
@@ -420,7 +421,7 @@ public class Simulator implements AutoCloseable
 
     /**
      * Run the simulation by transferring each body into an ASM-transformed
-     * {@link InstanceClassLoader}, wrapping each in a simulated thread, and executing
+     * {@link IsolatedClassLoader}, wrapping each in a simulated thread, and executing
      * them under scheduler control.
      *
      * <p>Inside the bodies, standard Java concurrency primitives are transparently
@@ -485,7 +486,7 @@ public class Simulator implements AutoCloseable
     /**
      * Prepare a simulation for step-by-step execution.
      *
-     * <p>The bodies are serialized into an {@link InstanceClassLoader}, wrapped in
+     * <p>The bodies are serialized into an {@link IsolatedClassLoader}, wrapped in
      * simulated thread actions, and queued in an {@link ActionSchedule} - but nothing
      * executes until the caller drives the returned {@link Session}.
      *
@@ -547,7 +548,7 @@ public class Simulator implements AutoCloseable
      * objects are instances of the simulation classloader's version of the impl class,
      * matching the CHECKCAST target in the transformed bytecode.
      */
-    private void registerDeferredFactories(InstanceClassLoader instanceCL)
+    private void registerDeferredFactories(IsolatedClassLoader instanceCL)
     {
         for (DeferredReg reg : deferredRegistrations)
         {
@@ -595,16 +596,19 @@ public class Simulator implements AutoCloseable
             Collections.unmodifiableSet(new LinkedHashSet<>(customRules))
         );
 
-        Predicate<String> loadShared = name ->
-            InstanceClassLoader.getDefaultSharedFilter().test(name)
-            || (name.startsWith("org.apache.cassandra.simulator.")
-                && !name.startsWith("org.apache.cassandra.simulator.test."))
-            || name.startsWith("org.apache.cassandra.utils.");
+        ClassLoader sharedClassLoader = ClassLoader.getSystemClassLoader();
+        ClassLoadingPolicy policy = ClassLoadingPolicy.builder(sharedClassLoader)
+                                                      .withDefaultSharedFilter(name ->
+                                                          IsolatedClassLoader.getDefaultSharedFilter().test(name)
+                                                          || (name.startsWith("org.apache.cassandra.simulator.")
+                                                              && !name.startsWith("org.apache.cassandra.simulator.test."))
+                                                          || name.startsWith("org.apache.cassandra.utils."))
+                                                      .build();
 
-        InstanceClassLoader instanceCL = new InstanceClassLoader(
+        IsolatedClassLoader instanceCL = new IsolatedClassLoader(
             0, 1, urls,
-            ClassLoader.getSystemClassLoader(),
-            loadShared,
+            sharedClassLoader,
+            policy,
             transformer
         );
 
@@ -628,14 +632,12 @@ public class Simulator implements AutoCloseable
             actions.add(threadAction("thread-" + i, transferred));
         }
 
-        return new ActionSchedule(
-            simulatedTime,
-            () -> 0L,
-            () -> 0L,
-            new RunnableActionScheduler.Sequential(),
-            new ActionSchedule.Work(ActionSchedule.Mode.FINITE,
-                                    Collections.singletonList(ActionList.of(actions)))
-        );
+        return new ActionSchedule(simulatedTime,
+                                  () -> 0L,
+                                  () -> 0L,
+                                  new RunnableActionScheduler.Sequential(),
+                                  new ActionSchedule.Work(ActionSchedule.Mode.FINITE,
+                                                          Collections.singletonList(ActionList.of(actions))));
     }
 
     /**

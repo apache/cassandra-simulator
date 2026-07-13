@@ -33,7 +33,7 @@ import org.apache.cassandra.simulator.utils.IntrusiveLinkedList;
 import org.apache.cassandra.simulator.utils.IntrusiveLinkedListNode;
 
 import static java.util.Collections.newSetFromMap;
-import static org.apache.cassandra.config.SimulatorProperties.TEST_SIMULATOR_DEBUG;
+import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 
 /**
  * Represents an action that may not run before certain other actions

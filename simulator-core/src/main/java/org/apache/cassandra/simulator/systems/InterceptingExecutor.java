@@ -53,7 +53,7 @@ import static java.util.Collections.newSetFromMap;
 import static java.util.Collections.synchronizedMap;
 import static java.util.Collections.synchronizedSet;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
-import static org.apache.cassandra.config.SimulatorProperties.TEST_SIMULATOR_DEBUG;
+import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 import static org.apache.cassandra.simulator.systems.InterceptibleThread.runDeterministic;
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.SCHEDULED_DAEMON;
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.SCHEDULED_TASK;

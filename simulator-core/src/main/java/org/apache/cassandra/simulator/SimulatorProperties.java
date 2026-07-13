@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.config;
+package org.apache.cassandra.simulator;
 
 import java.util.function.Function;
 

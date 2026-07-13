@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Shared mutable state for step-by-step simulator tests.
  *
  * This class MUST live in the {@code org.apache.cassandra.simulator.context} package
- * because {@link InstanceClassLoader#DEFAULT_SHARED_FILTER} hard-codes that package
+ * because IsolatedClassLoader.DEFAULT_SHARED_FILTER hard-codes that package
  * as always-shared.  When instrumented code running inside the instance classloader
  * touches {@code SharedTestState.threadRan}, the JVM delegates the class lookup to
  * the shared (system) classloader, returning the same {@code Class} object -- and

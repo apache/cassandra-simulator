@@ -37,7 +37,7 @@ import org.apache.cassandra.simulator.utils.Threads;
 import org.apache.cassandra.simulator.utils.UncheckedInterruptedException;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static org.apache.cassandra.config.SimulatorProperties.TEST_SIMULATOR_DEBUG;
+import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 import static org.apache.cassandra.simulator.SimulatorUtils.failWithOOM;
 import static org.apache.cassandra.simulator.systems.InterceptedWait.Kind.NEMESIS;
 import static org.apache.cassandra.simulator.systems.InterceptedWait.Kind.SLEEP_UNTIL;

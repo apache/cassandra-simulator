@@ -19,8 +19,8 @@
 package org.apache.cassandra.simulator.context;
 
 /**
- * Optional bytecode transformer applied when an {@link InstanceClassLoader} defines a class.
- * Returning {@code null} or the original bytes leaves the class unmodified.
+ * Optional bytecode transformer applied when an IsolatedClassLoader defines a class.
+ * Returning null or the original bytes leaves the class unmodified.
  */
 public interface IClassTransformer
 {

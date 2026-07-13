@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.simulator.tests;
+package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
@@ -31,15 +31,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 /**
  * Guarantee 3: shared classes are loaded exactly once, with static state visible everywhere.
  *
  * TC-3.1  The same Class object is returned from all contexts and the test thread.
  * TC-3.2  Shared static state written in one context is readable in another.
- * TC-3.3  The shared class's classloader is the shared CL, not any instance CL.
- * TC-3.4  JVM bootstrap classes (e.g. ArrayList) are always shared.
- * TC-3.5  Explicit sharedClasses[] list (no annotation) behaves identically to @Shared.
+ * TC-3.3  Shared static state written on the host is readable in a context.
+ * TC-3.4  Shared static state written in a context is readable on the host.
+ * TC-3.5  The shared class's classloader is the shared CL, not any instance CL.
+ * TC-3.6  JVM bootstrap classes (e.g. ArrayList) are always shared.
+ * TC-3.7  Explicit sharedClasses[] list (no annotation) behaves identically to @Shared.
  */
 public class SimulationContextSharedClassTest
 {
@@ -65,7 +68,7 @@ public class SimulationContextSharedClassTest
         URL[] cp = TestUtils.runtimeClasspath();
         cluster  = SimulationCluster.create(3, cp,
                                             new Class<?>[0],
-                                            new Class<?>[]{ SharedCounter.class, ExplicitlyShared.class },
+                                            new Class<?>[]{ ExplicitlyShared.class },
                                             SimulationContext::new);
         cluster.get(1).startup(TestUtils.NoopApp::new);
         cluster.get(2).startup(TestUtils.NoopApp::new);
@@ -107,6 +110,32 @@ public class SimulationContextSharedClassTest
     // ── TC-3.3 ───────────────────────────────────────────────────────────────
 
     @Test
+    public void hostWriteIsVisibleInContext()
+    {
+        SharedCounter.value.set(17);
+
+        int v1 = cluster.get(1).runOn(() -> SharedCounter.value.get());
+        int v2 = cluster.get(2).runOn(() -> SharedCounter.value.get());
+
+        assertEquals(17, v1, "host write must be visible in context1");
+        assertEquals(17, v2, "host write must be visible in context2");
+    }
+
+    // ── TC-3.4 ───────────────────────────────────────────────────────────────
+
+    @Test
+    public void contextWriteIsVisibleOnHost()
+    {
+        SharedCounter.value.set(0);
+
+        cluster.get(1).runOn(() -> { SharedCounter.value.set(23); return null; });
+
+        assertEquals(23, SharedCounter.value.get(), "context write must be visible on the host");
+    }
+
+    // ── TC-3.5 ───────────────────────────────────────────────────────────────
+
+    @Test
     public void sharedClassLoaderIsSharedCL()
     {
         ClassLoader sharedCL   = cluster.sharedClassLoader();
@@ -122,7 +151,7 @@ public class SimulationContextSharedClassTest
                : "SharedCounter must not be loaded by an instance CL";
     }
 
-    // ── TC-3.4 ───────────────────────────────────────────────────────────────
+    // ── TC-3.6 ───────────────────────────────────────────────────────────────
 
     @Test
     public void jvmBootstrapClassesAreAlwaysShared()
@@ -134,7 +163,7 @@ public class SimulationContextSharedClassTest
         assertNull(ArrayList.class.getClassLoader(), "ArrayList must be bootstrap-loaded");
     }
 
-    // ── TC-3.5 ───────────────────────────────────────────────────────────────
+    // ── TC-3.7 ───────────────────────────────────────────────────────────────
 
     @Test
     public void explicitSharedListBehavesLikeAnnotation()

@@ -18,30 +18,53 @@
 
 package org.apache.cassandra.simulator_test;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.LockSupport;
 
 import org.apache.cassandra.simulator.Simulator;
+import org.apache.cassandra.simulator.step.Session;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.context.Shared;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies that {@link LockSupport#park()} and {@link LockSupport#unpark(Thread)} are
- * intercepted by the ASM transformer and work correctly under simulation.
+ * Verifies that LockSupport.park() and LockSupport.unpark(Thread) are intercepted and work
+ * correctly under simulation.
  *
- * <p>Important: when {@code new Thread(...).start()} is ASM-rewritten to
- * {@link org.apache.cassandra.simulator.systems.InterceptorOfGlobalMethods.Global#startThread},
- * the original {@code Thread} object is <em>not</em> the running thread — the simulator
- * creates a new {@code InterceptibleThread} to run the body.  {@code LockSupport.unpark}
- * must be called with the <em>running</em> thread reference, so we capture
- * {@code Thread.currentThread()} from inside the parker body and share it with the
- * unparker via a {@code CountDownLatch}-guarded reference slot.
+ * Important: after ASM rewrites new Thread(...).start(), the original Thread object is not the
+ * running thread. The simulator creates an InterceptibleThread to run the body instead.
+ *
+ * LockSupport.unpark() must therefore receive the running thread reference captured from inside
+ * the parker body via Thread.currentThread().
  */
 public class ParkUnparkTest
 {
+    @Shared
+    public static class SharedState
+    {
+        public static final Set<String> events = Collections.synchronizedSet(new LinkedHashSet<>());
+
+        public static void reset()
+        {
+            events.clear();
+        }
+    }
+
+    @BeforeEach
+    void reset()
+    {
+        SharedState.reset();
+    }
+
     @Test
     void unparkWakesParkedThread()
     {
@@ -49,24 +72,83 @@ public class ParkUnparkTest
             int[] result = { 0 };
             CountDownLatch parkerReady = new CountDownLatch(1);
             CountDownLatch done = new CountDownLatch(1);
-            // Slot for the *running* InterceptibleThread — set from inside the parker body.
             Thread[] parkerThread = { null };
 
             new Thread(() -> {
-                parkerThread[0] = Thread.currentThread(); // the InterceptibleThread
-                parkerReady.countDown();                   // signal: ref is ready
+                parkerThread[0] = Thread.currentThread();
+                parkerReady.countDown();
                 LockSupport.park();
                 result[0] = 1;
                 done.countDown();
             }, "parker").start();
 
             new Thread(() -> {
-                try { parkerReady.await(); } catch (InterruptedException e) { return; }
-                LockSupport.unpark(parkerThread[0]);       // wake the InterceptibleThread
+                try { parkerReady.await(); }
+                catch (InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                LockSupport.unpark(parkerThread[0]);
             }, "unparker").start();
 
-            try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try { done.await(); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             assertEquals(1, result[0], "parked thread should have been woken by unpark");
         });
     }
+
+    @Test
+    void unparkWakesParkedThread_byStep()
+    {
+        try (Simulator sim = new Simulator(42L);
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 CountDownLatch parkerReady = new CountDownLatch(1);
+                 CountDownLatch done = new CountDownLatch(2);
+                 Thread[] parkedThread = { null };
+
+                 new Thread(() -> {
+                     parkedThread[0] = Thread.currentThread();
+                     parkerReady.countDown();
+                     SharedState.events.add("parking");
+                     LockSupport.park();
+                     SharedState.events.add("unparked");
+                     done.countDown();
+                 }, "parker").start();
+
+                 new Thread(() -> {
+                     try { parkerReady.await(); }
+                     catch (InterruptedException e)
+                     {
+                         Thread.currentThread().interrupt();
+                         return;
+                     }
+                     LockSupport.unpark(parkedThread[0]);
+                     done.countDown();
+                 }, "unparker").start();
+
+                 try { done.await(); }
+                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+             }))
+        {
+            assertEquals(Set.of(), SharedState.events);
+
+            assertTrue(session.step());
+            assertEquals(Set.of(), SharedState.events);
+
+            assertTrue(session.step());
+            assertEquals(Set.of("parking"), SharedState.events, "parker reached park() and is suspended");
+
+            assertTrue(session.step());
+            assertEquals(Set.of("parking"), SharedState.events, "unparker ran, but wakeup has not fired yet");
+
+            assertTrue(session.step());
+            assertEquals(Set.of("parking", "unparked"), SharedState.events, "parker resumed after unpark");
+
+            assertTrue(session.step());
+            assertEquals(Set.of("parking", "unparked"), SharedState.events);
+            assertFalse(session.hasNext());
+        }
+    }
+
 }

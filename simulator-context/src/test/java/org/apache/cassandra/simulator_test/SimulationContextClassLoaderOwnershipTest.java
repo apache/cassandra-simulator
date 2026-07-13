@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.simulator.tests;
+package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
@@ -34,9 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Guarantee 1: isolated classes are owned by the context's classloader.
  *
  * TC-1.1  Static fields are independent between contexts.
- * TC-1.2  Objects created inside a context report InstanceClassLoader as their class's loader.
- * TC-1.3  Each context has a distinct classloader.
- * TC-1.4  The executor thread's CCL matches the instance classloader.
+ * TC-1.2  Host and context see different static state for an isolated class.
+ * TC-1.3  Objects created inside a context report IsolatedClassLoader as their class's loader.
+ * TC-1.4  Each context has a distinct classloader.
+ * TC-1.5  The executor thread's CCL matches the instance classloader.
  */
 public class SimulationContextClassLoaderOwnershipTest
 {
@@ -61,6 +62,7 @@ public class SimulationContextClassLoaderOwnershipTest
                                             SimulationContext::new);
         cluster.get(1).startup(TestUtils.NoopApp::new);
         cluster.get(2).startup(TestUtils.NoopApp::new);
+        IsolatedCounter.value = 0;
     }
 
     @AfterEach
@@ -87,19 +89,35 @@ public class SimulationContextClassLoaderOwnershipTest
     // ── TC-1.2 ───────────────────────────────────────────────────────────────
 
     @Test
-    public void objectsCreatedInsideContextReportInstanceClassLoader()
+    public void hostAndContextSeeDifferentStaticState()
+    {
+        IsolatedCounter.value = 11;
+
+        cluster.get(1).runOn(() -> { IsolatedCounter.value = 21; return null; });
+        int v1 = cluster.get(1).runOn(() -> IsolatedCounter.value);
+        int v2 = cluster.get(2).runOn(() -> IsolatedCounter.value);
+
+        assertEquals(11, IsolatedCounter.value, "host must keep its own isolated static state");
+        assertEquals(21, v1, "context1 must keep its own isolated static state");
+        assertEquals(0, v2, "context2 must keep its own isolated static state");
+    }
+
+    // ── TC-1.3 ───────────────────────────────────────────────────────────────
+
+    @Test
+    public void objectsCreatedInsideContextReportIsolatedClassLoader()
     {
         String loaderName = cluster.get(1).runOn(() ->
             new IsolatedCounter().getClass().getClassLoader().toString()
         );
 
-        assertTrue(loaderName.contains("InstanceClassLoader"),
-                   "class should be loaded by InstanceClassLoader, got: " + loaderName);
+        assertTrue(loaderName.contains("IsolatedClassLoader"),
+                   "class should be loaded by IsolatedClassLoader, got: " + loaderName);
         assertTrue(loaderName.contains("id=1"),
                    "loader should identify context 1, got: " + loaderName);
     }
 
-    // ── TC-1.3 ───────────────────────────────────────────────────────────────
+    // ── TC-1.4 ───────────────────────────────────────────────────────────────
 
     @Test
     public void eachContextHasDistinctClassLoader()
@@ -110,10 +128,10 @@ public class SimulationContextClassLoaderOwnershipTest
         assertNotEquals(cl1, cl2, "contexts should have distinct classloaders");
     }
 
-    // ── TC-1.4 ───────────────────────────────────────────────────────────────
+    // ── TC-1.5 ───────────────────────────────────────────────────────────────
 
     @Test
-    public void executorThreadCCLMatchesInstanceClassLoader()
+    public void executorThreadCCLMatchesIsolatedClassLoader()
     {
         String threadCL  = cluster.get(1).runOn(() -> Thread.currentThread().getContextClassLoader().toString());
         String instanceCL = cluster.get(1).instanceClassLoader().toString();
