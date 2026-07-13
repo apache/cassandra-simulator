@@ -162,7 +162,10 @@ public class Simulator implements AutoCloseable
     {
         this.monitorDelayChance = monitorDelayChance;
         ClassLoader cl = getClass().getClassLoader();
-        this.classLoader = cl != null ? cl : ClassLoader.getSystemClassLoader();
+        ClassLoader systemClassLoader = ClassLoader.getSystemClassLoader();
+        if (cl != null && cl != systemClassLoader)
+            throw new IllegalStateException("Simulator must be loaded by the system classloader; found " + cl);
+        this.classLoader = cl != null ? cl : systemClassLoader;
 
         RandomSource.Default rnd = new RandomSource.Default();
         rnd.reset(seed);
