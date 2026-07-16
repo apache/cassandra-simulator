@@ -21,6 +21,9 @@ package org.apache.cassandra.simulator.systems;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.ObservableActions;
+
 @PerClassLoader
 public class InterceptingCountDownLatch extends java.util.concurrent.CountDownLatch
 {
@@ -37,18 +40,21 @@ public class InterceptingCountDownLatch extends java.util.concurrent.CountDownLa
     @Override
     public void await() throws InterruptedException
     {
+        ObservableActions.emit(ObservableAction.Kind.LATCH_AWAIT_CAPTURED, null, Integer.toString(count.get()));
         inner.await();
     }
 
     @Override
     public boolean await(long timeout, TimeUnit unit) throws InterruptedException
     {
+        ObservableActions.emit(ObservableAction.Kind.LATCH_AWAIT_CAPTURED, null, Integer.toString(count.get()));
         inner.await();
         return true;
     }
 
     public void decrement()
     {
+        ObservableActions.emit(ObservableAction.Kind.LATCH_COUNTDOWN_CAPTURED, null, Integer.toString(count.get()));
         if (count.decrementAndGet() == 0)
             inner.signal();
     }

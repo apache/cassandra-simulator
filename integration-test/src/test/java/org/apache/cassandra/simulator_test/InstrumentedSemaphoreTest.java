@@ -18,30 +18,24 @@
 
 package org.apache.cassandra.simulator_test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.Session;
 import org.apache.cassandra.simulator.systems.InstrumentedSemaphore;
+import org.apache.cassandra.simulator_test.step.StepApiTestSupport;
 import org.apache.cassandra.utils.concurrent.Semaphore;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Demonstrates plugging {@link InstrumentedSemaphore} directly into the simulator as a
- * drop-in replacement for {@link Semaphore.Standard}.
- *
- * <p>The simulator is configured with only the two semaphore factories so that
- * {@code Semaphore.newSemaphore()} and {@code Semaphore.newFairSemaphore()} both
- * return {@link InstrumentedSemaphore} instances instead of plain
- * {@link Semaphore.Standard} objects.  Every test verifies that the semaphore is a
- * genuine scheduling point: thread B must release the permit before thread A can
- * continue.
+ * Verifies both semaphore factories and the permit-count scheduling gate.
  */
-public class InstrumentedSemaphoreTest
+public class InstrumentedSemaphoreTest extends StepApiTestSupport
 {
     private static Simulator simulator()
     {
@@ -51,133 +45,66 @@ public class InstrumentedSemaphoreTest
         return sim;
     }
 
-    private static void assertBefore(String first, String second, List<String> log)
-    {
-        int a = log.indexOf(first), b = log.indexOf(second);
-        if (a < 0) throw new AssertionError("'" + first  + "' not in log: " + log);
-        if (b < 0) throw new AssertionError("'" + second + "' not in log: " + log);
-        if (a >= b) throw new AssertionError(
-                "Expected '" + first + "' before '" + second + "', got: " + log);
-    }
-
-    // ===========================================================================
-    // 1. Non-fair semaphore: acquire blocks when exhausted, release unblocks waiter
-    //    Thread A holds the single permit; thread B must wait until A releases it.
-    // ===========================================================================
-
     @Test
     void nonFair_acquireBlocksWhenExhausted()
     {
-        try (Simulator sim = simulator())
-        {
-            sim.simulate((SerializableRunnable) () -> {
-                ArrayList<String> log = new ArrayList<>();
-                Semaphore sem = Semaphore.newSemaphore(1);
-                CountDownLatch done = new CountDownLatch(2);
-
-                new Thread(() -> {
-                    sem.acquireThrowUncheckedOnInterrupt(1);
-                    log.add("A-acquired");
-                    sem.release(1);
-                    log.add("A-released");
-                    done.countDown();
-                }, "A").start();
-
-                new Thread(() -> {
-                    sem.acquireThrowUncheckedOnInterrupt(1);
-                    log.add("B-acquired");
-                    sem.release(1);
-                    done.countDown();
-                }, "B").start();
-
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertTrue(log.contains("A-acquired"), "A must acquire: " + log);
-                assertTrue(log.contains("B-acquired"), "B must acquire: " + log);
-                int aAcq = log.indexOf("A-acquired"), bAcq = log.indexOf("B-acquired");
-                if (aAcq < bAcq)
-                    assertBefore("A-released", "B-acquired", log);
-                else
-                    assertBefore("B-acquired", "A-acquired", log);
-            });
-        }
+        assertAcquireWaitsForRelease(false, 0, 1);
     }
-
-    // ===========================================================================
-    // 2. Fair semaphore: same causal-ordering guarantee, fair variant
-    // ===========================================================================
 
     @Test
     void fair_acquireBlocksWhenExhausted()
     {
-        try (Simulator sim = simulator())
-        {
-            sim.simulate((SerializableRunnable) () -> {
-                ArrayList<String> log = new ArrayList<>();
-                Semaphore sem = Semaphore.newFairSemaphore(1);
-                CountDownLatch done = new CountDownLatch(2);
-
-                new Thread(() -> {
-                    sem.acquireThrowUncheckedOnInterrupt(1);
-                    log.add("A-acquired");
-                    sem.release(1);
-                    log.add("A-released");
-                    done.countDown();
-                }, "A").start();
-
-                new Thread(() -> {
-                    sem.acquireThrowUncheckedOnInterrupt(1);
-                    log.add("B-acquired");
-                    sem.release(1);
-                    done.countDown();
-                }, "B").start();
-
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertTrue(log.contains("A-acquired"), "A must acquire: " + log);
-                assertTrue(log.contains("B-acquired"), "B must acquire: " + log);
-                int aAcq = log.indexOf("A-acquired"), bAcq = log.indexOf("B-acquired");
-                if (aAcq < bAcq)
-                    assertBefore("A-released", "B-acquired", log);
-                else
-                    assertBefore("B-acquired", "A-acquired", log);
-            });
-        }
+        assertAcquireWaitsForRelease(true, 0, 1);
     }
-
-    // ===========================================================================
-    // 3. Multiple permits: acquire(2) waits until 2 permits are available
-    // ===========================================================================
 
     @Test
     void multiplePermits_acquireWaitsForSufficientPermits()
     {
-        try (Simulator sim = simulator())
+        assertAcquireWaitsForRelease(false, 1, 2);
+    }
+
+    private static void assertAcquireWaitsForRelease(boolean fair, int initialPermits, int acquiredPermits)
+    {
+        try (Simulator sim = simulator();
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 Semaphore semaphore = fair
+                                       ? Semaphore.newFairSemaphore(initialPermits)
+                                       : Semaphore.newSemaphore(initialPermits);
+
+                 new Thread(() -> {
+                     SharedTestState.parkCount.incrementAndGet();
+                     semaphore.acquireThrowUncheckedOnInterrupt(acquiredPermits);
+                     SharedTestState.eventCount.incrementAndGet();
+                     semaphore.release(acquiredPermits);
+                 }, "acquirer").start();
+
+                 new Thread(() -> {
+                     SharedTestState.threadRan.incrementAndGet();
+                     semaphore.release(1);
+                 }, "releaser").start();
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                ArrayList<String> log = new ArrayList<>();
-                Semaphore sem = Semaphore.newSemaphore(1);
-                CountDownLatch done = new CountDownLatch(2);
+            assertEquals(0, SharedTestState.parkCount.get());
+            assertEquals(0, SharedTestState.threadRan.get());
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                // Thread A tries to acquire 2 permits but only 1 is available initially.
-                new Thread(() -> {
-                    sem.acquireThrowUncheckedOnInterrupt(2);
-                    log.add("A-acquired-2");
-                    sem.release(2);
-                    done.countDown();
-                }, "A").start();
+            ObservableAction acquire = session.stepUntil(InstrumentedSemaphore.ACQUIRE).orElseThrow();
+            assertTrue(acquire.threadName().contains("acquirer"));
+            assertEquals(Integer.toString(acquiredPermits), acquire.detail());
+            assertEquals(1, SharedTestState.parkCount.get(), "acquirer attempted the exhausted semaphore");
+            assertEquals(0, SharedTestState.threadRan.get(), "releaser has not run");
+            assertEquals(0, SharedTestState.eventCount.get(), "acquirer is suspended");
 
-                // Thread B adds the missing permit so A can proceed.
-                new Thread(() -> {
-                    log.add("B-releasing");
-                    sem.release(1);
-                    done.countDown();
-                }, "B").start();
+            ObservableAction release = session.stepUntil(InstrumentedSemaphore.RELEASE).orElseThrow();
+            assertTrue(release.threadName().contains("releaser"));
+            assertEquals("1", release.detail());
+            assertEquals(1, SharedTestState.threadRan.get(), "releaser supplied the missing permit");
+            assertEquals(0, SharedTestState.eventCount.get(), "acquirer remains suspended until wakeup delivery");
 
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertBefore("B-releasing", "A-acquired-2", log);
-            });
+            ObservableAction fired = session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).orElseThrow();
+            assertTrue(fired.targetThreadName().contains("acquirer"));
+            assertEquals(1, SharedTestState.eventCount.get(), "acquirer resumed only after release");
+            assertFalse(session.hasNext());
         }
     }
 }

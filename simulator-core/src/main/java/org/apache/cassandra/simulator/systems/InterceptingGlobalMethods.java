@@ -28,6 +28,8 @@ import java.util.function.LongConsumer;
 import javax.annotation.Nullable;
 
 import org.apache.cassandra.simulator.RandomSource;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptedWait.CaptureSites.Capture;
 import org.apache.cassandra.simulator.systems.InterceptedWait.InterceptedConditionWait;
 import org.apache.cassandra.simulator.utils.Clock;
@@ -72,6 +74,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
             thread.start();
             return;
         }
+        ObservableActions.emit(ObservableAction.Kind.THREAD_STARTED, thread, null);
         executorFactory.startThread(thread.getName(), thread,
                                     InterceptingExecutorFactory.SystemThreadTag.NON_DAEMON,
                                     InterceptingExecutorFactory.SimulatorThreadTag.JOB);
@@ -206,6 +209,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
             onThreadLocalRandomCheck.accept(seed);
     }
 
+    // TODO (alexp): wire this
     public static class ThreadLocalRandomCheck implements LongConsumer
     {
         final LongConsumer wrapped;

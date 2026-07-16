@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -44,6 +45,8 @@ import org.apache.cassandra.simulator.context.IClassTransformer;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor;
 import org.apache.cassandra.simulator.context.IsolatedClassLoader;
 import org.apache.cassandra.simulator.context.IsolatedExecutor;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.step.Session;
 import org.apache.cassandra.simulator.systems.InterceptedExecution;
 import org.apache.cassandra.simulator.systems.InterceptedWait;
@@ -505,6 +508,7 @@ public class Simulator implements AutoCloseable
     private final class SessionImpl implements Session
     {
         private final ActionSchedule schedule;
+        private ObservableActions.Sink observations;
 
         SessionImpl(ActionSchedule schedule)
         {
@@ -522,6 +526,70 @@ public class Simulator implements AutoCloseable
         }
 
         @Override
+        public Session enableDebug()
+        {
+            if (observations == null)
+                observations = new ObservableActions.Sink();
+            ObservableActions.enable(observations);
+            return this;
+        }
+
+        @Override
+        public Session disableDebug()
+        {
+            ObservableActions.disable();
+            return this;
+        }
+
+        @Override
+        public boolean stepUntil(Predicate<ObservableAction> predicate)
+        {
+            while (step())
+            {
+                for (ObservableAction action : drainObservedActions())
+                {
+                    if (predicate.test(action))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean stepThrough(int steps)
+        {
+            if (steps < 0)
+                throw new IllegalArgumentException("steps must be non-negative");
+            for (int i = 0; i < steps; i++)
+            {
+                if (!step())
+                    return false;
+            }
+            return true;
+        }
+
+        @Override
+        public Session runToEnd()
+        {
+            while (step())
+            {
+            }
+            return this;
+        }
+
+        @Override
+        public Optional<ObservableAction> lastAction()
+        {
+            return observations == null ? Optional.empty() : observations.lastAction();
+        }
+
+        @Override
+        public List<ObservableAction> drainObservedActions()
+        {
+            return observations == null ? Collections.emptyList() : observations.drainObservedActions();
+        }
+
+        @Override
         public boolean hasNext()
         {
             return schedule.hasNext();
@@ -530,10 +598,17 @@ public class Simulator implements AutoCloseable
         @Override
         public void close()
         {
-            while (schedule.hasNext())
-                schedule.next();
-            rethrowUncaught();
-            Simulator.this.close();
+            try
+            {
+                while (schedule.hasNext())
+                    schedule.next();
+                rethrowUncaught();
+            }
+            finally
+            {
+                disableDebug();
+                Simulator.this.close();
+            }
         }
 
         private void rethrowUncaught()
@@ -632,7 +707,7 @@ public class Simulator implements AutoCloseable
         for (int i = 0; i < bodies.length; i++)
         {
             Runnable transferred = transfer.apply(bodies[i]);
-            actions.add(threadAction("thread-" + i, transferred));
+            actions.add(threadAction("entrypoint-" + i, transferred));
         }
 
         return new ActionSchedule(simulatedTime,

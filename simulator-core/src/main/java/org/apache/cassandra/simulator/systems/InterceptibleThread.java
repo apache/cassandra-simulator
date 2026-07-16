@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.concurrent.locks.LockSupport;
 
 import org.apache.cassandra.simulator.OrderOn;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptedWait.Trigger;
 import org.apache.cassandra.simulator.systems.SimulatedTime.LocalTime;
 import org.apache.cassandra.simulator.utils.Shared;
@@ -250,6 +252,7 @@ public class InterceptibleThread extends FastThreadLocalThread implements Interc
             }
 
             Parked parked = new Parked(kind, interceptorOfGlobalMethods.captureWaitSite(this), waitTime, interceptor);
+            ObservableActions.emit(ObservableAction.Kind.PARK_CAPTURED, null, kind.name());
             this.parked = parked;
             interceptWait(parked);
             parked.await();
@@ -260,8 +263,13 @@ public class InterceptibleThread extends FastThreadLocalThread implements Interc
     public boolean unpark(InterceptibleThread by)
     {
         if (by.interceptor == null) return false;
+        ObservableActions.emit(ObservableAction.Kind.UNPARK_CAPTURED, this, null);
         if (parked == null) hasPendingUnpark = true;
-        else parked.interceptWakeup(SIGNAL, by);
+        else
+        {
+            ObservableActions.emit(ObservableAction.Kind.WAKEUP_ENQUEUED, this, SIGNAL.name());
+            parked.interceptWakeup(SIGNAL, by);
+        }
         return true;
     }
 

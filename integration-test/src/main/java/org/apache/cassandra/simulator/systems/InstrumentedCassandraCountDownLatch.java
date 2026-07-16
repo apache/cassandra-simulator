@@ -20,11 +20,16 @@ package org.apache.cassandra.simulator.systems;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.cassandra.simulator.step.ObservableActions;
+import org.apache.cassandra.simulator.utils.concurrent.Awaitable;
 import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 
 @PerClassLoader
 public class InstrumentedCassandraCountDownLatch extends InterceptingAwaitable.InterceptingCondition implements CassandraCountDownLatch
 {
+    public static final String AWAIT = "cassandra.count_down_latch.await";
+    public static final String DECREMENT = "cassandra.count_down_latch.decrement";
+
     private final AtomicInteger count;
 
     public InstrumentedCassandraCountDownLatch(int n)
@@ -33,8 +38,15 @@ public class InstrumentedCassandraCountDownLatch extends InterceptingAwaitable.I
         if (n == 0) signal();
     }
 
+    public Awaitable await() throws InterruptedException
+    {
+        ObservableActions.emitCustom(AWAIT, null, Integer.toString(count.get()));
+        return super.await();
+    }
+
     public void decrement()
     {
+        ObservableActions.emitCustom(DECREMENT, null, Integer.toString(count.get()));
         if (count.decrementAndGet() == 0)
             signal();
     }

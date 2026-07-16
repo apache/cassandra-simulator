@@ -18,21 +18,25 @@
 
 package org.apache.cassandra.simulator_test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.Session;
 import org.apache.cassandra.simulator.systems.InstrumentedWaitQueue;
+import org.apache.cassandra.simulator_test.step.StepApiTestSupport;
 import org.apache.cassandra.utils.concurrent.WaitQueue;
 import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Verifies {@link InstrumentedWaitQueue} as a pluggable Cassandra
  * {@link WaitQueue} inside the simulator.
  */
-public class InstrumentedWaitQueueTest
+public class InstrumentedWaitQueueTest extends StepApiTestSupport
 {
     private static Simulator simulator()
     {
@@ -41,120 +45,120 @@ public class InstrumentedWaitQueueTest
         return sim;
     }
 
-    private static CountDownLatch cdl(int n) { return new CountDownLatch(n); }
-
-    private static void assertBefore(String first, String second, List<String> log)
-    {
-        int a = log.indexOf(first), b = log.indexOf(second);
-        if (a < 0) throw new AssertionError("'" + first  + "' not in log: " + log);
-        if (b < 0) throw new AssertionError("'" + second + "' not in log: " + log);
-        if (a >= b) throw new AssertionError(
-                "Expected '" + first + "' before '" + second + "', got: " + log);
-    }
-
-    // ===========================================================================
-    // 1. signal() wakes exactly one registered waiter.
-    // ===========================================================================
-
     @Test
     void signal_wakesOneWaiter()
     {
-        try (Simulator sim = simulator())
+        try (Simulator sim = simulator();
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 WaitQueue queue = WaitQueue.newWaitQueue();
+
+                 new Thread(() -> {
+                     WaitQueue.Signal signal = queue.register();
+                     SharedTestState.parkCount.incrementAndGet();
+                     try { signal.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                     SharedTestState.eventCount.incrementAndGet();
+                 }, "waiter").start();
+
+                 new Thread(() -> {
+                     SharedTestState.threadRan.incrementAndGet();
+                     queue.signal();
+                 }, "signaller").start();
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                ArrayList<String> log = new ArrayList<>();
-                WaitQueue queue = WaitQueue.newWaitQueue();
-                var done = cdl(2);
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                new Thread(() -> {
-                    WaitQueue.Signal signal = queue.register();
-                    log.add("A-before-await");
-                    try { signal.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-                    log.add("A-after-await");
-                    done.countDown();
-                }, "A").start();
+            ObservableAction registered = session.stepUntil(InstrumentedWaitQueue.REGISTER).orElseThrow();
+            assertTrue(registered.threadName().contains("waiter"));
+            assertEquals("1", registered.detail());
+            assertEquals(1, SharedTestState.parkCount.get(), "waiter registered and suspended");
+            assertEquals(0, SharedTestState.threadRan.get(), "signaller has not run");
 
-                new Thread(() -> {
-                    log.add("B-before-signal");
-                    queue.signal();
-                    log.add("B-after-signal");
-                    done.countDown();
-                }, "B").start();
+            ObservableAction signalled = session.stepUntil(InstrumentedWaitQueue.SIGNAL).orElseThrow();
+            assertTrue(signalled.threadName().contains("signaller"));
+            assertEquals("1", signalled.detail());
+            assertEquals(1, SharedTestState.threadRan.get(), "signaller ran");
+            assertEquals(0, SharedTestState.eventCount.get(), "waiter has not resumed");
 
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertBefore("B-before-signal", "A-after-await", log);
-            });
+            ObservableAction fired = session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).orElseThrow();
+            assertTrue(fired.targetThreadName().contains("waiter"));
+            assertEquals(1, SharedTestState.eventCount.get(), "signal woke exactly one waiter");
+            assertFalse(session.hasNext());
         }
     }
-
-    // ===========================================================================
-    // 2. signalAll() wakes every registered waiter.
-    // ===========================================================================
 
     @Test
     void signalAll_wakesAllWaiters()
     {
-        try (Simulator sim = simulator())
+        try (Simulator sim = simulator();
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 int count = 3;
+                 WaitQueue queue = WaitQueue.newWaitQueue();
+
+                 for (int i = 0; i < count; i++)
+                 {
+                     new Thread(() -> {
+                         WaitQueue.Signal signal = queue.register();
+                         SharedTestState.parkCount.incrementAndGet();
+                         try { signal.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                         SharedTestState.eventCount.incrementAndGet();
+                     }, "waiter-" + i).start();
+                 }
+
+                 new Thread(() -> {
+                     SharedTestState.threadRan.incrementAndGet();
+                     queue.signalAll();
+                 }, "signaller").start();
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                int N = 3;
-                ArrayList<String> log = new ArrayList<>();
-                WaitQueue queue = WaitQueue.newWaitQueue();
-                var done = cdl(N + 1);
+            for (int waiting = 1; waiting <= 3; waiting++)
+            {
+                ObservableAction registered = session.stepUntil(InstrumentedWaitQueue.REGISTER).orElseThrow();
+                assertTrue(registered.threadName().contains("waiter-"));
+                assertEquals(Integer.toString(waiting), registered.detail());
+                assertEquals(waiting, SharedTestState.parkCount.get());
+                assertEquals(0, SharedTestState.eventCount.get());
+            }
 
-                for (int i = 0; i < N; i++)
-                {
-                    final int idx = i;
-                    new Thread(() -> {
-                        WaitQueue.Signal signal = queue.register();
-                        try { signal.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-                        log.add("waiter-" + idx + "-unblocked");
-                        done.countDown();
-                    }, "waiter-" + i).start();
-                }
+            ObservableAction signalAll = session.stepUntil(InstrumentedWaitQueue.SIGNAL_ALL).orElseThrow();
+            assertTrue(signalAll.threadName().contains("signaller"));
+            assertEquals("3", signalAll.detail());
+            assertEquals(1, SharedTestState.threadRan.get(), "signaller ran once");
+            assertEquals(0, SharedTestState.eventCount.get(), "signalAll only queued wakeups");
 
-                new Thread(() -> {
-                    log.add("signaller-before");
-                    queue.signalAll();
-                    log.add("signaller-after");
-                    done.countDown();
-                }, "signaller").start();
-
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                for (int i = 0; i < N; i++)
-                    assertBefore("signaller-before", "waiter-" + i + "-unblocked", log);
-            });
+            for (int resumed = 1; resumed <= 3; resumed++)
+            {
+                ObservableAction fired = session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).orElseThrow();
+                assertTrue(fired.targetThreadName().contains("waiter-"));
+                assertEquals(resumed, SharedTestState.eventCount.get());
+            }
+            assertFalse(session.hasNext());
         }
     }
-
-    // ===========================================================================
-    // 3. cancel() prevents the signal from blocking the cancelling thread.
-    // ===========================================================================
 
     @Test
     void cancel_removesWaiterWithoutBlocking()
     {
-        try (Simulator sim = simulator())
+        try (Simulator sim = simulator();
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 WaitQueue queue = WaitQueue.newWaitQueue();
+
+                 new Thread(() -> {
+                     WaitQueue.Signal signal = queue.register();
+                     SharedTestState.threadRan.incrementAndGet();
+                     signal.cancel();
+                     SharedTestState.eventCount.incrementAndGet();
+                     SharedTestState.parkCount.set(queue.getWaiting());
+                 }, "canceller").start();
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                ArrayList<String> log = new ArrayList<>();
-                WaitQueue queue = WaitQueue.newWaitQueue();
-                var done = cdl(1);
+            assertEquals(0, SharedTestState.threadRan.get());
 
-                new Thread(() -> {
-                    WaitQueue.Signal signal = queue.register();
-                    log.add("before-cancel");
-                    signal.cancel();
-                    log.add("after-cancel");
-                    done.countDown();
-                }, "A").start();
-
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertBefore("before-cancel", "after-cancel", log);
-            });
+            ObservableAction cancelled = session.stepUntil(InstrumentedWaitQueue.CANCEL).orElseThrow();
+            assertTrue(cancelled.threadName().contains("canceller"));
+            assertEquals(1, SharedTestState.threadRan.get());
+            assertEquals(1, SharedTestState.eventCount.get(), "cancel returned without blocking");
+            assertEquals(0, SharedTestState.parkCount.get(), "cancelled signal is not waiting");
+            assertFalse(session.hasNext());
         }
     }
 }

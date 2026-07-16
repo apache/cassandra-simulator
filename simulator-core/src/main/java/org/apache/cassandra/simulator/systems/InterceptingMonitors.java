@@ -30,6 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.RandomSource;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptedWait.InterceptedConditionWait;
 import org.apache.cassandra.simulator.utils.Clock;
 import org.apache.cassandra.simulator.utils.Closeable;
@@ -516,6 +518,7 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
             throw new InterruptedException();
 
         InterceptedMonitorWait trigger = new InterceptedMonitorWait(SLEEP_UNTIL, deadline, new MonitorState(), thread, captureWaitSite(thread));
+        ObservableActions.emit(ObservableAction.Kind.SLEEP_CAPTURED, null, Long.toString(deadline));
         thread.interceptWait(trigger);
         synchronized (trigger)
         {
@@ -604,6 +607,7 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
                                      + " which does not hold the monitor; held by "
                                      + (state.heldBy == null ? "nobody" : state.heldBy));
         InterceptedMonitorWait trigger = new InterceptedMonitorWait(kind, waitNanos, state, thread, captureWaitSite(thread), monitor);
+        ObservableActions.emit(ObservableAction.Kind.WAIT_CAPTURED, null, kind.name());
         state.log("enterwait", thread);
         state.suspend(trigger);
         state.waitOn(NOTIFY, trigger);
@@ -636,6 +640,8 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
                 // TODO: assign ownership on monitorExit
                 assert wake.waitingOn == null;
                 Thread waker = Thread.currentThread();
+                ObservableActions.emit(ObservableAction.Kind.NOTIFY_CAPTURED, wake.waiting, null);
+                ObservableActions.emit(ObservableAction.Kind.WAKEUP_ENQUEUED, wake.waiting, SIGNAL.name());
                 wake.interceptWakeup(SIGNAL, waker);
                 state.log("notify", wake.waiting, waker);
                 return;
@@ -658,12 +664,14 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
             {
                 NOTIFY.setHead(state, null);
                 Thread waker = Thread.currentThread();
+                ObservableActions.emit(ObservableAction.Kind.NOTIFY_CAPTURED, head.waiting, "all");
 
                 // Signal the first waiter directly
                 InterceptedMonitorWait cur = head;
                 InterceptedMonitorWait next = cur.next;
                 cur.next = null;
                 cur.waitingOn = null;
+                ObservableActions.emit(ObservableAction.Kind.WAKEUP_ENQUEUED, cur.waiting, SIGNAL.name());
                 cur.interceptWakeup(SIGNAL, waker);
                 state.log("notify", cur.waiting, waker);
 

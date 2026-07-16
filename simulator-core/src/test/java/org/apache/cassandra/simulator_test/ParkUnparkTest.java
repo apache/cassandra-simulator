@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.LockSupport;
 
 import org.apache.cassandra.simulator.Simulator;
+import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunn
 import org.apache.cassandra.simulator.context.Shared;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,23 +133,65 @@ public class ParkUnparkTest
                  catch (InterruptedException e) { Thread.currentThread().interrupt(); }
              }))
         {
+            session.enableDebug();
             assertEquals(Set.of(), SharedState.events);
 
-            assertTrue(session.step());
-            assertEquals(Set.of(), SharedState.events);
+            assertTrue(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
+            assertEquals(Set.of("parking"), SharedState.events, "park() was captured and the parker is suspended");
 
-            assertTrue(session.step());
-            assertEquals(Set.of("parking"), SharedState.events, "parker reached park() and is suspended");
+            assertTrue(session.stepUntil(ObservableAction.Kind.UNPARK_CAPTURED).isPresent());
+            assertEquals(Set.of("parking"), SharedState.events, "unpark() was captured but its wakeup has not fired");
 
-            assertTrue(session.step());
-            assertEquals(Set.of("parking"), SharedState.events, "unparker ran, but wakeup has not fired yet");
+            assertTrue(session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).isPresent());
+            assertEquals(Set.of("parking", "unparked"), SharedState.events, "the scheduled wakeup resumed the parker");
 
-            assertTrue(session.step());
-            assertEquals(Set.of("parking", "unparked"), SharedState.events, "parker resumed after unpark");
-
-            assertTrue(session.step());
-            assertEquals(Set.of("parking", "unparked"), SharedState.events);
+            assertFalse(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
             assertFalse(session.hasNext());
+        }
+    }
+
+    @Test
+    void unparkWakesParkedThread_observableActions()
+    {
+        try (Simulator sim = new Simulator(42L);
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 CountDownLatch parkerReady = new CountDownLatch(1);
+                 CountDownLatch done = new CountDownLatch(2);
+                 Thread[] parkedThread = { null };
+
+                 new Thread(() -> {
+                     parkedThread[0] = Thread.currentThread();
+                     parkerReady.countDown();
+                     LockSupport.park();
+                     done.countDown();
+                 }, "parker").start();
+
+                 new Thread(() -> {
+                     try { parkerReady.await(); }
+                     catch (InterruptedException e)
+                     {
+                         Thread.currentThread().interrupt();
+                         return;
+                     }
+                     LockSupport.unpark(parkedThread[0]);
+                     done.countDown();
+                 }, "unparker").start();
+
+                 try { done.await(); }
+                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+             }))
+        {
+            session.enableDebug();
+
+            assertTrue(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
+            assertEquals(ObservableAction.Kind.PARK_CAPTURED, session.lastAction().orElseThrow().kind());
+
+            assertTrue(session.stepUntil(ObservableAction.Kind.UNPARK_CAPTURED).isPresent());
+            assertNotEquals(ObservableAction.Kind.WAKEUP_FIRED, session.lastAction().orElseThrow().kind(),
+                            "capturing unpark should not collapse with wakeup delivery");
+
+            assertTrue(session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).isPresent());
+            assertFalse(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
         }
     }
 

@@ -30,6 +30,8 @@ import org.apache.cassandra.simulator.ActionList;
 import org.apache.cassandra.simulator.Actions;
 import org.apache.cassandra.simulator.Debug;
 import org.apache.cassandra.simulator.OrderOn;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptedWait.Trigger;
 import org.apache.cassandra.simulator.systems.InterceptedWait.TriggerListener;
 import org.apache.cassandra.simulator.utils.LazyToString;
@@ -127,6 +129,10 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
         @Override
         protected ActionList performSimple()
         {
+            ObservableActions.emit(trigger == TIMEOUT || wakeup.kind() == InterceptedWait.Kind.SLEEP_UNTIL
+                                   ? ObservableAction.Kind.TIMEOUT_FIRED
+                                   : ObservableAction.Kind.WAKEUP_FIRED,
+                                   wakeup.waiting(), trigger.name());
             return simulate(() -> wakeup.triggerAndAwaitDone(SimulatedAction.this, trigger));
         }
 

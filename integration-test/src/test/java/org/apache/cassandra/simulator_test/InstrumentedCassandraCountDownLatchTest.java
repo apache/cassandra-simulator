@@ -18,145 +18,136 @@
 
 package org.apache.cassandra.simulator_test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-
-import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.Session;
 import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
+import org.apache.cassandra.simulator_test.step.StepApiTestSupport;
+import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Verifies {@link InstrumentedCassandraCountDownLatch} as a pluggable Cassandra
  * {@link CassandraCountDownLatch} inside the simulator.
  */
-public class InstrumentedCassandraCountDownLatchTest
+public class InstrumentedCassandraCountDownLatchTest extends StepApiTestSupport
 {
-    private static Simulator simulator()
-    {
-        Simulator sim = new Simulator(42L, 1.0f);
-        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
-        return sim;
-    }
-
-    /** JDK CDL for test coordination - intercepted by the default simulator constructor rule. */
-    private static CountDownLatch cdl(int n) { return new CountDownLatch(n); }
-
-    private static void assertBefore(String first, String second, List<String> log)
-    {
-        int a = log.indexOf(first), b = log.indexOf(second);
-        if (a < 0) throw new AssertionError("'" + first  + "' not in log: " + log);
-        if (b < 0) throw new AssertionError("'" + second + "' not in log: " + log);
-        if (a >= b) throw new AssertionError(
-                "Expected '" + first + "' before '" + second + "', got: " + log);
-    }
-
-    // ===========================================================================
-    // 1. await() blocks until decrement() reaches zero.
-    //    Thread A blocks; thread B decrements; A must see B's decrement first.
-    // ===========================================================================
-
     @Test
     void await_blocksUntilDecrement()
     {
-        try (Simulator sim = simulator())
+        try (Simulator sim = simulator(42L, 1.0f);
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 var latch = CassandraCountDownLatch.newCountDownLatch(1);
+
+                 new Thread(() -> {
+                     SharedTestState.parkCount.incrementAndGet();
+                     try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                     SharedTestState.eventCount.incrementAndGet();
+                 }, "A").start();
+
+                 new Thread(() -> {
+                     SharedTestState.threadRan.incrementAndGet();
+                     latch.decrement();
+                 }, "B").start();
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                ArrayList<String> log = new ArrayList<>();
-                var latch = CassandraCountDownLatch.newCountDownLatch(1);
-                var done  = cdl(2);
+            assertEquals(0, SharedTestState.parkCount.get());
+            assertEquals(0, SharedTestState.threadRan.get());
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                new Thread(() -> {
-                    log.add("A-before-await");
-                    try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-                    log.add("A-after-await");
-                    done.countDown();
-                }, "A").start();
+            ObservableAction await = session.stepUntil(InstrumentedCassandraCountDownLatch.AWAIT).orElseThrow();
+            assertTrue(await.threadName().contains("A"));
+            assertEquals("1", await.detail());
+            assertEquals(1, SharedTestState.parkCount.get());
+            assertEquals(0, SharedTestState.threadRan.get());
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                new Thread(() -> {
-                    log.add("B-before-decrement");
-                    latch.decrement();
-                    log.add("B-after-decrement");
-                    done.countDown();
-                }, "B").start();
+            ObservableAction decrement = session.stepUntil(InstrumentedCassandraCountDownLatch.DECREMENT).orElseThrow();
+            assertTrue(decrement.threadName().contains("B"));
+            assertEquals("1", decrement.detail());
+            assertEquals(1, SharedTestState.threadRan.get());
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertBefore("B-before-decrement", "A-after-await", log);
-            });
+            session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).orElseThrow();
+            assertEquals(1, SharedTestState.eventCount.get());
+            assertFalse(session.hasNext());
         }
     }
-
-    // ===========================================================================
-    // 2. count > 1: all decrements are required before any awaiter unblocks.
-    // ===========================================================================
 
     @Test
     void await_requiresAllDecrements()
     {
-        try (Simulator sim = simulator())
+        try (Simulator sim = simulator(42L, 1.0f);
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 int count = 3;
+                 var latch = CassandraCountDownLatch.newCountDownLatch(count);
+
+                 new Thread(() -> {
+                     try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                     SharedTestState.unparkCount.set(latch.count());
+                     SharedTestState.eventCount.incrementAndGet();
+                 }, "waiter").start();
+
+                 for (int i = 0; i < count; i++)
+                 {
+                     new Thread(() -> {
+                         SharedTestState.threadRan.incrementAndGet();
+                         latch.decrement();
+                     }, "decrementer-" + i).start();
+                 }
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                int N = 3;
-                var latch   = CassandraCountDownLatch.newCountDownLatch(N);
-                var allDone = cdl(N + 1);
-                ArrayList<String> log = new ArrayList<>();
+            ObservableAction await = session.stepUntil(InstrumentedCassandraCountDownLatch.AWAIT).orElseThrow();
+            assertTrue(await.threadName().contains("waiter"));
+            assertEquals("3", await.detail());
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                new Thread(() -> {
-                    try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-                    log.add("waiter-unblocked");
-                    allDone.countDown();
-                }, "waiter").start();
+            for (int remaining = 3; remaining > 0; remaining--)
+            {
+                ObservableAction decrement = session.stepUntil(InstrumentedCassandraCountDownLatch.DECREMENT).orElseThrow();
+                assertEquals(Integer.toString(remaining), decrement.detail());
+                assertEquals(4 - remaining, SharedTestState.threadRan.get());
+                assertEquals(0, SharedTestState.eventCount.get());
+            }
 
-                for (int i = 0; i < N; i++)
-                {
-                    final int idx = i;
-                    new Thread(() -> {
-                        log.add("dec-" + idx);
-                        latch.decrement();
-                        allDone.countDown();
-                    }, "dec-" + i).start();
-                }
-
-                try { allDone.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                for (int i = 0; i < N; i++)
-                    assertBefore("dec-" + i, "waiter-unblocked", log);
-                assertEquals(0, latch.count());
-            });
+            session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).orElseThrow();
+            assertEquals(1, SharedTestState.eventCount.get());
+            assertEquals(0, SharedTestState.unparkCount.get());
+            assertFalse(session.hasNext());
         }
     }
-
-    // ===========================================================================
-    // 3. count == 0 at construction: await() returns immediately without blocking.
-    // ===========================================================================
 
     @Test
     void await_doesNotBlockWhenCountIsZero()
     {
-        try (Simulator sim = simulator())
+        try (Simulator sim = simulator(42L, 1.0f);
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 var latch = CassandraCountDownLatch.newCountDownLatch(0);
+
+                 new Thread(() -> {
+                     SharedTestState.threadRan.incrementAndGet();
+                     try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                     SharedTestState.unparkCount.set(latch.count());
+                     SharedTestState.eventCount.incrementAndGet();
+                 }, "A").start();
+             }).enableDebug())
         {
-            sim.simulate((SerializableRunnable) () -> {
-                var latch = CassandraCountDownLatch.newCountDownLatch(0);
-                var done  = cdl(1);
-                ArrayList<String> log = new ArrayList<>();
+            assertEquals(0, SharedTestState.threadRan.get());
+            assertEquals(0, SharedTestState.eventCount.get());
 
-                new Thread(() -> {
-                    log.add("before-await");
-                    try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-                    log.add("after-await");
-                    done.countDown();
-                }, "A").start();
-
-                try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-
-                assertBefore("before-await", "after-await", log);
-                assertEquals(0, latch.count());
-            });
+            ObservableAction await = session.stepUntil(InstrumentedCassandraCountDownLatch.AWAIT).orElseThrow();
+            assertTrue(await.threadName().contains("A"));
+            assertEquals("0", await.detail());
+            assertEquals(1, SharedTestState.threadRan.get());
+            assertEquals(1, SharedTestState.eventCount.get());
+            assertEquals(0, SharedTestState.unparkCount.get());
+            assertFalse(session.hasNext());
         }
     }
 }

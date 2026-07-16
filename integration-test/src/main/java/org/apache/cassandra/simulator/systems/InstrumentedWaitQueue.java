@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptingAwaitable.InterceptingSignal;
 import org.apache.cassandra.utils.concurrent.WaitQueue;
 
@@ -31,6 +32,11 @@ import static org.apache.cassandra.simulator.systems.InterceptorOfGlobalMethods.
 @PerClassLoader
 public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQueue
 {
+    public static final String REGISTER = "cassandra.wait_queue.register";
+    public static final String SIGNAL = "cassandra.wait_queue.signal";
+    public static final String SIGNAL_ALL = "cassandra.wait_queue.signal_all";
+    public static final String CANCEL = "cassandra.wait_queue.cancel";
+
     final Queue<InstrumentedSignal<?>> interceptible = new ConcurrentLinkedQueue<>();
 
     public InstrumentedWaitQueue()
@@ -42,6 +48,13 @@ public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQue
     {
         InstrumentedSignal() { super(); }
         InstrumentedSignal(V supplyOnDone, Consumer<V> receiveOnDone) { super(supplyOnDone, receiveOnDone); }
+
+        @Override
+        public void cancel()
+        {
+            ObservableActions.emitCustom(CANCEL, null, null);
+            super.cancel();
+        }
     }
 
     public Signal register()
@@ -51,6 +64,7 @@ public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQue
 
         InstrumentedSignal<?> signal = new InstrumentedSignal<>();
         interceptible.add(signal);
+        ObservableActions.emitCustom(REGISTER, null, Integer.toString(getWaiting()));
         return signal;
     }
 
@@ -61,16 +75,19 @@ public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQue
 
         InstrumentedSignal<V> signal = new InstrumentedSignal<>(value, consumer);
         interceptible.add(signal);
+        ObservableActions.emitCustom(REGISTER, null, Integer.toString(getWaiting()));
         return signal;
     }
 
     public boolean signal()
     {
+        ObservableActions.emitCustom(SIGNAL, null, Integer.toString(getWaiting()));
         return consumeUntil(InstrumentedSignal::doSignal) || super.signal();
     }
 
     public void signalAll()
     {
+        ObservableActions.emitCustom(SIGNAL_ALL, null, Integer.toString(getWaiting()));
         consumeUntil(s -> {
             s.signal();
             return false;
