@@ -707,7 +707,7 @@ public class Simulator implements AutoCloseable
         for (int i = 0; i < bodies.length; i++)
         {
             Runnable transferred = transfer.apply(bodies[i]);
-            actions.add(threadAction("entrypoint-" + i, transferred));
+            actions.add(threadAction("-" + i, transferred));
         }
 
         return new ActionSchedule(simulatedTime,

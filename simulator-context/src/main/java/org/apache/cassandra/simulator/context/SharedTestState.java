@@ -19,6 +19,7 @@
 package org.apache.cassandra.simulator.context;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Shared mutable state for step-by-step simulator tests.
@@ -51,6 +52,10 @@ public class SharedTestState
     /** General-purpose counter for tests that just need "did X happen". */
     public static final AtomicInteger eventCount  = new AtomicInteger(0);
 
+    /** General-purpose values for transferring exact long results across the classloader boundary. */
+    public static final AtomicLong value1 = new AtomicLong(0);
+    public static final AtomicLong value2 = new AtomicLong(0);
+
     /** Reset all counters.  Call from {@code @BeforeEach}. */
     public static void reset()
     {
@@ -58,5 +63,7 @@ public class SharedTestState
         parkCount.set(0);
         unparkCount.set(0);
         eventCount.set(0);
+        value1.set(0);
+        value2.set(0);
     }
 }

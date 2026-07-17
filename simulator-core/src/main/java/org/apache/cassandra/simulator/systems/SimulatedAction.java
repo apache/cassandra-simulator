@@ -267,10 +267,9 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
                 applyToSignal(out, START_TIMEOUT_TASK, "Timeout", wakeupWith, TIMEOUT, wakeupWith.waitTime());
                 break;
             case NEMESIS:
-                applyToSignal(out, WAKE_UP_THREAD, "Nemesis", wakeupWith, SIGNAL, -1L);
-                break;
-            default :
-                applyToSignal(out, WAKE_UP_THREAD, "Continue", wakeupWith, SIGNAL, -1L);
+            case PRE_IO:
+            default:
+                applyToSignal(out, WAKE_UP_THREAD, wakeupWith.kind().toString(), wakeupWith, SIGNAL, -1L);
                 break;
         }
     }

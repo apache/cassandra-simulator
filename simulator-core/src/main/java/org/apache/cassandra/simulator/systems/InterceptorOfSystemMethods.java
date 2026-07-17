@@ -58,6 +58,7 @@ public interface InterceptorOfSystemMethods
     void notify(Object monitor);
     void notifyAll(Object monitor);
     void nemesis(float chance);
+    void preIo();
 
     void park();
     void parkNanos(long nanos);
@@ -201,6 +202,12 @@ public interface InterceptorOfSystemMethods
         public static void nemesis(float chance)
         {
             methods.nemesis(chance);
+        }
+
+        // explicit scheduler boundary before synchronous host I/O
+        public static void preIo()
+        {
+            methods.preIo();
         }
 
         // ThreadLocalRandom#advanceProbe(int), Striped64#advanceProbe(int)  [GlobalMethodTransformer, GLOBAL_METHODS || DETERMINISTIC]
@@ -371,6 +378,11 @@ public interface InterceptorOfSystemMethods
 
         @Override
         public void nemesis(float chance)
+        {
+        }
+
+        @Override
+        public void preIo()
         {
         }
 

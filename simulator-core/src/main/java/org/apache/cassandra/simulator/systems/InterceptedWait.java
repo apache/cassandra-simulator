@@ -47,7 +47,28 @@ import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
 @Shared(scope = SIMULATION, inner = INTERFACES)
 public interface InterceptedWait extends NotifyThreadPaused
 {
-    enum Kind { SLEEP_UNTIL, WAIT_UNTIL, UNBOUNDED_WAIT, NEMESIS }
+    enum Kind
+    {
+        SLEEP_UNTIL("Sleep until"),
+        WAIT_UNTIL("Wait until"),
+        UNBOUNDED_WAIT("unbounded wait"),
+        NEMESIS("nemesis"),
+        PRE_IO("pre-I/O");
+
+        private final String description;
+
+        Kind(String description)
+        {
+            this.description = description;
+        }
+
+        @Override
+        public String toString()
+        {
+            return description;
+        }
+    }
+
     enum Trigger { TIMEOUT, INTERRUPT, SIGNAL }
 
     interface TriggerListener

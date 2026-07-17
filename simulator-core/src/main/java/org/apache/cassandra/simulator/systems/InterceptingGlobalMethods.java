@@ -37,6 +37,7 @@ import org.apache.cassandra.simulator.utils.Clock;
 import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DETERMINISM_CHECK;
 import static org.apache.cassandra.simulator.SimulatorUtils.failWithOOM;
 import static org.apache.cassandra.simulator.systems.InterceptedWait.Kind.NEMESIS;
+import static org.apache.cassandra.simulator.systems.InterceptedWait.Kind.PRE_IO;
 import static org.apache.cassandra.simulator.systems.NonInterceptible.Permit.OPTIONAL;
 import static org.apache.cassandra.simulator.systems.NonInterceptible.Permit.REQUIRED;
 
@@ -155,10 +156,26 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
         if (thread == null || thread.isEvaluationDeterministic() || !random.decide(chance))
             return;
 
-        InterceptedConditionWait signal = new InterceptedConditionWait(NEMESIS, 0L, thread, captureWaitSite(thread), null);
+        pause(thread, NEMESIS);
+    }
+
+    @Override
+    public void preIo()
+    {
+        InterceptibleThread thread = ifIntercepted();
+        if (thread == null || thread.isEvaluationDeterministic())
+            return;
+
+        ObservableActions.emit(ObservableAction.Kind.PRE_IO_CAPTURED);
+        pause(thread, PRE_IO);
+    }
+
+    private void pause(InterceptibleThread thread, InterceptedWait.Kind kind)
+    {
+        InterceptedConditionWait signal = new InterceptedConditionWait(kind, 0L, thread, captureWaitSite(thread), null);
         thread.interceptWait(signal);
 
-        // save interrupt state to restore afterwards - new ones only arrive if terminating simulation
+        // Save interrupt state to restore afterwards; new interrupts only arrive when terminating the simulation.
         boolean restoreInterrupt = Thread.interrupted();
         try
         {
