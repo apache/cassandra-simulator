@@ -66,7 +66,7 @@ public final class ObservableActions
     public static void emit(ObservableAction.Kind kind)
     {
         Sink sink = ObservableActions.sink;
-        if (sink != null)
+        if (isEnabled())
             sink.emit(kind, null, Thread.currentThread(), null, null);
     }
 
@@ -100,31 +100,22 @@ public final class ObservableActions
                                        target == null ? null : target.getId(),
                                        target == null ? null : target.getName(),
                                        stackTrace, detail);
-            synchronized (actions)
-            {
-                actions.add(action);
-            }
+            actions.add(action);
         }
 
         public Optional<ObservableAction> lastAction()
         {
-            synchronized (actions)
-            {
-                return actions.isEmpty() ? Optional.empty() : Optional.of(actions.get(actions.size() - 1));
-            }
+            return actions.isEmpty() ? Optional.empty() : Optional.of(actions.get(actions.size() - 1));
         }
 
         public List<ObservableAction> drainObservedActions()
         {
-            synchronized (actions)
-            {
-                if (drained == actions.size())
-                    return java.util.Collections.emptyList();
+            if (drained == actions.size())
+                return Collections.emptyList();
 
-                List<ObservableAction> result = new ArrayList<>(actions.subList(drained, actions.size()));
-                drained = actions.size();
-                return result;
-            }
+            List<ObservableAction> result = new ArrayList<>(actions.subList(drained, actions.size()));
+            drained = actions.size();
+            return result;
         }
     }
 
