@@ -23,7 +23,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptingAwaitable.InterceptingSignal;
 import org.apache.cassandra.utils.concurrent.WaitQueue;
 
@@ -52,7 +51,7 @@ public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQue
         @Override
         public void cancel()
         {
-            ObservableActions.emitCustom(CANCEL, null, null);
+            InterceptorOfObservations.observeCurrentCustom(CANCEL, null, null);
             super.cancel();
         }
     }
@@ -64,7 +63,7 @@ public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQue
 
         InstrumentedSignal<?> signal = new InstrumentedSignal<>();
         interceptible.add(signal);
-        ObservableActions.emitCustom(REGISTER, null, Integer.toString(getWaiting()));
+        InterceptorOfObservations.observeCurrentCustom(REGISTER, null, Integer.toString(getWaiting()));
         return signal;
     }
 
@@ -75,19 +74,19 @@ public class InstrumentedWaitQueue extends WaitQueue.Standard implements WaitQue
 
         InstrumentedSignal<V> signal = new InstrumentedSignal<>(value, consumer);
         interceptible.add(signal);
-        ObservableActions.emitCustom(REGISTER, null, Integer.toString(getWaiting()));
+        InterceptorOfObservations.observeCurrentCustom(REGISTER, null, Integer.toString(getWaiting()));
         return signal;
     }
 
     public boolean signal()
     {
-        ObservableActions.emitCustom(SIGNAL, null, Integer.toString(getWaiting()));
+        InterceptorOfObservations.observeCurrentCustom(SIGNAL, null, Integer.toString(getWaiting()));
         return consumeUntil(InstrumentedSignal::doSignal) || super.signal();
     }
 
     public void signalAll()
     {
-        ObservableActions.emitCustom(SIGNAL_ALL, null, Integer.toString(getWaiting()));
+        InterceptorOfObservations.observeCurrentCustom(SIGNAL_ALL, null, Integer.toString(getWaiting()));
         consumeUntil(s -> {
             s.signal();
             return false;

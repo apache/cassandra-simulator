@@ -42,44 +42,38 @@ import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
 @Shared(scope = SIMULATION, ancestors = ALL, members = ALL)
 public final class ObservableActions
 {
-    private static volatile Sink sink;
+    private volatile Sink sink;
 
-    private ObservableActions()
+    public void enable(Sink sink)
     {
+        this.sink = Objects.requireNonNull(sink, "sink");
     }
 
-    public static void enable(Sink sink)
-    {
-        ObservableActions.sink = sink;
-    }
-
-    public static void disable()
+    public void disable()
     {
         sink = null;
     }
 
-    public static boolean isEnabled()
+    public boolean isEnabled()
     {
         return sink != null;
     }
 
-    public static void emit(ObservableAction.Kind kind)
+    public void emit(ObservableAction.Kind kind)
     {
-        Sink sink = ObservableActions.sink;
-        if (isEnabled())
-            sink.emit(kind, null, Thread.currentThread(), null, null);
+        emit(kind, null, null);
     }
 
-    public static void emit(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
+    public void emit(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
     {
-        Sink sink = ObservableActions.sink;
+        Sink sink = this.sink;
         if (sink != null)
             sink.emit(kind, null, Thread.currentThread(), target, detail);
     }
 
-    public static void emitCustom(String name, @Nullable Thread target, @Nullable String detail)
+    public void emitCustom(String name, @Nullable Thread target, @Nullable String detail)
     {
-        Sink sink = ObservableActions.sink;
+        Sink sink = this.sink;
         if (sink != null)
             sink.emit(ObservableAction.Kind.CUSTOM, Objects.requireNonNull(name, "name"),
                       Thread.currentThread(), target, detail);

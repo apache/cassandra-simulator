@@ -129,10 +129,10 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
         @Override
         protected ActionList performSimple()
         {
-            ObservableActions.emit(trigger == TIMEOUT || wakeup.kind() == InterceptedWait.Kind.SLEEP_UNTIL
-                                   ? ObservableAction.Kind.TIMEOUT_FIRED
-                                   : ObservableAction.Kind.WAKEUP_FIRED,
-                                   wakeup.waiting(), trigger.name());
+            observe(trigger == TIMEOUT || wakeup.kind() == InterceptedWait.Kind.SLEEP_UNTIL
+                    ? ObservableAction.Kind.TIMEOUT_FIRED
+                    : ObservableAction.Kind.WAKEUP_FIRED,
+                    wakeup.waiting(), trigger.name());
             return simulate(() -> wakeup.triggerAndAwaitDone(SimulatedAction.this, trigger));
         }
 
@@ -147,6 +147,7 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
     protected final SimulatedAction.Kind kind;
     protected final SimulatedTime time;
     protected final Debug debug;
+    private final ObservableActions observableActions;
 
     private InterceptibleThread realThread; // unset until first simulation
 
@@ -154,12 +155,12 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
     private @Nullable InterceptedWait pausedOn;
     private boolean realThreadHasTerminated;
 
-    public SimulatedAction(Object description, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug)
+    public SimulatedAction(Object description, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, ObservableActions observableActions)
     {
-        this(description, Kind.TASK, OrderOn.NONE, self, transitive, time, debug);
+        this(description, Kind.TASK, OrderOn.NONE, self, transitive, time, debug, observableActions);
     }
 
-    public SimulatedAction(Object description, Kind kind, OrderOn orderOn, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug)
+    public SimulatedAction(Object description, Kind kind, OrderOn orderOn, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, ObservableActions observableActions)
     {
         super(description, orderOn, self, transitive);
         Preconditions.checkNotNull(kind);
@@ -168,6 +169,19 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
         this.kind = kind;
         this.time = time;
         this.debug = debug;
+        this.observableActions = Preconditions.checkNotNull(observableActions);
+    }
+
+    @Override
+    public void observe(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
+    {
+        observableActions.emit(kind, target, detail);
+    }
+
+    @Override
+    public void observeCustom(String name, @Nullable Thread target, @Nullable String detail)
+    {
+        observableActions.emitCustom(name, target, detail);
     }
 
     @Override
@@ -309,7 +323,7 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
 
     Action applyTo(Object description, Kind kind, OrderOn orderOn, Modifiers self, InterceptedExecution task)
     {
-        return new SimulatedActionTask(description, kind, orderOn, self, NONE, time, debug, task);
+        return new SimulatedActionTask(description, kind, orderOn, self, NONE, time, debug, task, observableActions);
     }
 
     public Object description()

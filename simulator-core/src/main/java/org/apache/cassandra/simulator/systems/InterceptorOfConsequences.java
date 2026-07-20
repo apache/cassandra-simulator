@@ -18,19 +18,32 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import javax.annotation.Nullable;
+
 import org.apache.cassandra.simulator.OrderOn;
+import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.systems.InterceptedWait.Trigger;
 import org.apache.cassandra.simulator.utils.Shared;
 
 import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
 
 @Shared(scope = SIMULATION)
-public interface InterceptorOfConsequences
+public interface InterceptorOfConsequences extends InterceptorOfObservations
 {
     public static final InterceptorOfConsequences DEFAULT_INTERCEPTOR = new InterceptorOfConsequences()
     {
         @Override
         public void beforeInvocation(InterceptibleThread realThread)
+        {
+        }
+
+        @Override
+        public void observe(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
+        {
+        }
+
+        @Override
+        public void observeCustom(String name, @Nullable Thread target, @Nullable String detail)
         {
         }
 

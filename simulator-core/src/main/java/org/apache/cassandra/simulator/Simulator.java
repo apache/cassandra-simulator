@@ -110,6 +110,7 @@ public class Simulator implements AutoCloseable
     private final float monitorDelayChance;
     private final Set<InterceptRule> customRules = new LinkedHashSet<>();
     private final List<DeferredReg> deferredRegistrations = new ArrayList<>();
+    private volatile SessionImpl activeSession;
     private State state = State.NEW;
 
     /** Deferred factory registration: resolved against the simulation classloader at run-time. */
@@ -447,8 +448,9 @@ public class Simulator implements AutoCloseable
     public int simulate(IIsolatedExecutor.SerializableRunnable... bodies)
     {
         ensureStarted();
+        ensureNoActiveSession("simulate");
 
-        ActionSchedule schedule = buildSchedule(bodies);
+        ActionSchedule schedule = buildSchedule(new ObservableActions(), bodies);
         int count = 0;
         while (schedule.hasNext())
         {
@@ -498,21 +500,34 @@ public class Simulator implements AutoCloseable
      *
      * @param bodies serializable runnables to execute as simulated threads
      * @return a session that can be stepped and closed
+     * @throws IllegalStateException if another step-by-step session is active
      */
     public Session byStep(IIsolatedExecutor.SerializableRunnable... bodies)
     {
         ensureStarted();
-        return new SessionImpl(buildSchedule(bodies));
+        ensureNoActiveSession("byStep");
+        ObservableActions observableActions = new ObservableActions();
+        SessionImpl session = new SessionImpl(buildSchedule(observableActions, bodies), observableActions);
+        activeSession = session;
+        return session;
+    }
+
+    private void ensureNoActiveSession(String operation)
+    {
+        if (activeSession != null)
+            throw new IllegalStateException("Cannot call " + operation + " while a step-by-step session is active");
     }
 
     private final class SessionImpl implements Session
     {
         private final ActionSchedule schedule;
+        private final ObservableActions observableActions;
         private ObservableActions.Sink observations;
 
-        SessionImpl(ActionSchedule schedule)
+        SessionImpl(ActionSchedule schedule, ObservableActions observableActions)
         {
             this.schedule = schedule;
+            this.observableActions = observableActions;
         }
 
         @Override
@@ -530,14 +545,14 @@ public class Simulator implements AutoCloseable
         {
             if (observations == null)
                 observations = new ObservableActions.Sink();
-            ObservableActions.enable(observations);
+            observableActions.enable(observations);
             return this;
         }
 
         @Override
         public Session disableDebug()
         {
-            ObservableActions.disable();
+            observableActions.disable();
             return this;
         }
 
@@ -661,7 +676,7 @@ public class Simulator implements AutoCloseable
         }
     }
 
-    private ActionSchedule buildSchedule(IIsolatedExecutor.SerializableRunnable... bodies)
+    private ActionSchedule buildSchedule(ObservableActions observableActions, IIsolatedExecutor.SerializableRunnable... bodies)
     {
         URL[] urls = buildClasspath();
 
@@ -707,7 +722,7 @@ public class Simulator implements AutoCloseable
         for (int i = 0; i < bodies.length; i++)
         {
             Runnable transferred = transfer.apply(bodies[i]);
-            actions.add(threadAction("-" + i, transferred));
+            actions.add(threadAction("-" + i, transferred, observableActions));
         }
 
         return new ActionSchedule(simulatedTime,
@@ -729,6 +744,7 @@ public class Simulator implements AutoCloseable
     public int simulate(List<Thread> threads)
     {
         ensureStarted();
+        ensureNoActiveSession("simulate");
         final Field targetField;
         try
         {
@@ -740,6 +756,7 @@ public class Simulator implements AutoCloseable
             throw new RuntimeException("Cannot access Thread.target - unexpected JDK version?", e);
         }
 
+        ObservableActions observableActions = new ObservableActions();
         List<Action> actions = new ArrayList<>(threads.size());
         for (Thread thread : threads)
         {
@@ -754,7 +771,7 @@ public class Simulator implements AutoCloseable
             }
             if (body == null)
                 throw new IllegalArgumentException("Thread has no runnable target: " + thread.getName());
-            actions.add(threadAction(thread.getName(), body));
+            actions.add(threadAction(thread.getName(), body, observableActions));
         }
 
         return executeSchedule(ActionList.of(actions), Integer.MAX_VALUE, new RunnableActionScheduler.Sequential());
@@ -812,7 +829,7 @@ public class Simulator implements AutoCloseable
         return count;
     }
 
-    private Action threadAction(String name, Runnable body)
+    private Action threadAction(String name, Runnable body, ObservableActions observableActions)
     {
         InterceptedExecution.InterceptedThreadStart start =
             new InterceptedExecution.InterceptedThreadStart(
@@ -828,7 +845,8 @@ public class Simulator implements AutoCloseable
             NONE,
             simulatedTime,
             debug,
-            start
+            start,
+            observableActions
         );
     }
 

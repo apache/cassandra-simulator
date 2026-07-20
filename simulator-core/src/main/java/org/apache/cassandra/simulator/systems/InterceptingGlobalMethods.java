@@ -29,7 +29,6 @@ import javax.annotation.Nullable;
 
 import org.apache.cassandra.simulator.RandomSource;
 import org.apache.cassandra.simulator.step.ObservableAction;
-import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.systems.InterceptedWait.CaptureSites.Capture;
 import org.apache.cassandra.simulator.systems.InterceptedWait.InterceptedConditionWait;
 import org.apache.cassandra.simulator.utils.Clock;
@@ -75,7 +74,9 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
             thread.start();
             return;
         }
-        ObservableActions.emit(ObservableAction.Kind.THREAD_STARTED, thread, null);
+
+        InterceptibleThread cast = (InterceptibleThread) current;
+        cast.observe(ObservableAction.Kind.THREAD_STARTED, thread, null);
         executorFactory.startThread(thread.getName(), thread,
                                     InterceptingExecutorFactory.SystemThreadTag.NON_DAEMON,
                                     InterceptingExecutorFactory.SimulatorThreadTag.JOB);
@@ -84,19 +85,19 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
     @Override
     public ExecutorService newFixedThreadPool(int threads)
     {
-        return (ExecutorService) executorFactory.pooled("jdk-pool-" + poolCounter.getAndIncrement(), threads);
+        return executorFactory.pooled("jdk-pool-" + poolCounter.getAndIncrement(), threads);
     }
 
     @Override
     public ExecutorService newSingleThreadExecutor()
     {
-        return (ExecutorService) executorFactory.pooled("jdk-single-" + poolCounter.getAndIncrement(), 1);
+        return executorFactory.pooled("jdk-single-" + poolCounter.getAndIncrement(), 1);
     }
 
     @Override
     public ExecutorService newCachedThreadPool()
     {
-        return (ExecutorService) executorFactory.sequential("jdk-cached-" + poolCounter.getAndIncrement());
+        return executorFactory.sequential("jdk-cached-" + poolCounter.getAndIncrement());
     }
 
     @Override
@@ -166,7 +167,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
         if (thread == null || thread.isEvaluationDeterministic())
             return;
 
-        ObservableActions.emit(ObservableAction.Kind.PRE_IO_CAPTURED);
+        thread.observe(ObservableAction.Kind.PRE_IO_CAPTURED);
         pause(thread, PRE_IO);
     }
 

@@ -23,7 +23,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.utils.UncheckedInterruptedException;
 import org.apache.cassandra.utils.concurrent.Semaphore;
 
@@ -89,7 +88,7 @@ public class InstrumentedSemaphore extends Semaphore.Standard
             return;
         }
 
-        ObservableActions.emitCustom(RELEASE, null, Integer.toString(release));
+        InterceptorOfObservations.observeCurrentCustom(RELEASE, null, Integer.toString(release));
         int remaining = permits.addAndGet(release);
         while (!interceptible.isEmpty() && remaining > 0)
         {
@@ -175,7 +174,7 @@ public class InstrumentedSemaphore extends Semaphore.Standard
             return;
         }
 
-        ObservableActions.emitCustom(ACQUIRE, null, Integer.toString(acquire));
+        InterceptorOfObservations.observeCurrentCustom(ACQUIRE, null, Integer.toString(acquire));
         while (true)
         {
             if (tryAcquire(acquire))

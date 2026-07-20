@@ -21,6 +21,7 @@ package org.apache.cassandra.simulator.systems;
 import org.apache.cassandra.simulator.ActionList;
 import org.apache.cassandra.simulator.Debug;
 import org.apache.cassandra.simulator.OrderOn;
+import org.apache.cassandra.simulator.step.ObservableActions;
 import org.apache.cassandra.simulator.utils.Throwables;
 
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.TASK;
@@ -29,14 +30,14 @@ public class SimulatedActionTask extends SimulatedAction implements Runnable
 {
     InterceptedExecution task;
 
-    public SimulatedActionTask(Object description, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, InterceptedExecution task)
+    public SimulatedActionTask(Object description, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, InterceptedExecution task, ObservableActions observableActions)
     {
-        this(description, TASK, OrderOn.NONE, self, transitive, time, debug, task);
+        this(description, TASK, OrderOn.NONE, self, transitive, time, debug, task, observableActions);
     }
 
-    public SimulatedActionTask(Object description, Kind kind, OrderOn orderOn, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, InterceptedExecution task)
+    public SimulatedActionTask(Object description, Kind kind, OrderOn orderOn, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, InterceptedExecution task, ObservableActions observableActions)
     {
-        super(description, kind, orderOn, self, transitive, time, debug);
+        super(description, kind, orderOn, self, transitive, time, debug, observableActions);
         this.task = task;
         task.onCancel(this);
     }
