@@ -23,6 +23,7 @@ import org.apache.cassandra.simulator.context.SharedTestState;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
+import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
 import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.junit.jupiter.api.Test;
 
@@ -34,10 +35,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class ObjectWaitNotifyTest extends StepApiTestSupport
 {
+    private static Simulator instrumentedSimulator(long seed, float monitorDelayChance)
+    {
+        Simulator sim = new Simulator(seed, monitorDelayChance);
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void objectWaitNotify_waiterSuspendsAndResumesViaNotify()
     {
-        try (Simulator sim = simulator(42L, 1.0f);
+        try (Simulator sim = instrumentedSimulator(42L, 1.0f);
              Session session = sim.byStep((SerializableRunnable) () ->
         {
             Object lock = new Object();

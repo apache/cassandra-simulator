@@ -30,7 +30,6 @@ public class InstrumentedCassandraCountDownLatch extends InterceptingAwaitable.I
     public static final String DECREMENT = "cassandra.count_down_latch.decrement";
 
     private final AtomicInteger count;
-
     public InstrumentedCassandraCountDownLatch(int n)
     {
         this.count = new AtomicInteger(n);

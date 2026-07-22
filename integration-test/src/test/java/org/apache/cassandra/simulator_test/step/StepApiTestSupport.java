@@ -20,8 +20,6 @@ package org.apache.cassandra.simulator_test.step;
 
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.SharedTestState;
-import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
-import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.junit.jupiter.api.BeforeEach;
 
 public abstract class StepApiTestSupport
@@ -34,15 +32,11 @@ public abstract class StepApiTestSupport
 
     public static Simulator simulator(long seed)
     {
-        Simulator sim = new Simulator(seed);
-        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
-        return sim;
+        return new Simulator(seed);
     }
 
     public static Simulator simulator(long seed, float monitorDelayChance)
     {
-        Simulator sim = new Simulator(seed, monitorDelayChance);
-        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
-        return sim;
+        return new Simulator(seed, monitorDelayChance);
     }
 }

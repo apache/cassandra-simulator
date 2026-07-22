@@ -36,10 +36,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class CassandraCountDownLatchStepApiTest extends StepApiTestSupport
 {
+    private static Simulator instrumentedSimulator(long seed)
+    {
+        Simulator sim = new Simulator(seed);
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void cassandraCountDownLatch_awaitSuspendsUntilDecrement()
     {
-        try (Simulator sim = simulator(42L);
+        try (Simulator sim = instrumentedSimulator(42L);
              Session session = sim.byStep((SerializableRunnable) () ->
         {
             var latch = CassandraCountDownLatch.newCountDownLatch(1);

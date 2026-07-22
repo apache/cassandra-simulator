@@ -39,8 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies that all five Cassandra concurrency primitive registrations create
- * observable scheduling gates inside one simulator configuration.
+ * Verifies that each Cassandra concurrency primitive registration creates an
+ * observable scheduling gate.
  */
 public class PluggablePrimitiveIntegrationTest extends StepApiTestSupport
 {
@@ -48,17 +48,23 @@ public class PluggablePrimitiveIntegrationTest extends StepApiTestSupport
     {
         Simulator sim = new Simulator(42L, 1.0f);
         sim.intercept(WaitQueue.class, InstrumentedWaitQueue.class);
-        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
         sim.intercept(Condition.class, InterceptingAwaitable.InterceptingCondition.class);
         sim.intercept(Semaphore.class, "newSemaphore", n -> new InstrumentedSemaphore(n, false));
         sim.intercept(Semaphore.class, "newFairSemaphore", n -> new InstrumentedSemaphore(n, true));
         return sim;
     }
 
+    private static Simulator newSimWithInstrumentedCassandraCountDownLatch()
+    {
+        Simulator sim = newSim();
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void cassandraWaitQueue_signalWakesRegisteredWaiter()
     {
-        assertSingleWakeup((SerializableRunnable) () -> {
+        assertSingleWakeup(true, (SerializableRunnable) () -> {
             WaitQueue queue = WaitQueue.newWaitQueue();
             new Thread(() -> {
                 WaitQueue.Signal signal = queue.register();
@@ -76,7 +82,7 @@ public class PluggablePrimitiveIntegrationTest extends StepApiTestSupport
     @Test
     void cassandraCountDownLatch_awaitBlocksUntilDecrement()
     {
-        assertSingleWakeup((SerializableRunnable) () -> {
+        assertSingleWakeup(true, (SerializableRunnable) () -> {
             CassandraCountDownLatch latch = CassandraCountDownLatch.newCountDownLatch(1);
             new Thread(() -> {
                 SharedTestState.parkCount.incrementAndGet();
@@ -144,7 +150,7 @@ public class PluggablePrimitiveIntegrationTest extends StepApiTestSupport
     @Test
     void cassandraCountDownLatch_multipleDecrementsAllRequired()
     {
-        try (Simulator sim = newSim();
+        try (Simulator sim = newSimWithInstrumentedCassandraCountDownLatch();
              Session session = sim.byStep((SerializableRunnable) () -> {
                  int count = 3;
                  CassandraCountDownLatch latch = CassandraCountDownLatch.newCountDownLatch(count);
@@ -180,7 +186,12 @@ public class PluggablePrimitiveIntegrationTest extends StepApiTestSupport
 
     private static void assertSingleWakeup(SerializableRunnable runnable)
     {
-        try (Simulator sim = newSim();
+        assertSingleWakeup(false, runnable);
+    }
+
+    private static void assertSingleWakeup(boolean instrumentCassandraCountDownLatch, SerializableRunnable runnable)
+    {
+        try (Simulator sim = instrumentCassandraCountDownLatch ? newSimWithInstrumentedCassandraCountDownLatch() : newSim();
              Session session = sim.byStep(runnable).enableDebug())
         {
             assertEquals(0, SharedTestState.parkCount.get());

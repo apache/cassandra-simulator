@@ -25,6 +25,7 @@ import org.apache.cassandra.simulator.context.SharedTestState;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
+import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
 import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.junit.jupiter.api.Test;
 
@@ -36,10 +37,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class LockSupportParkUnparkTest extends StepApiTestSupport
 {
+    private static Simulator instrumentedSimulator(long seed)
+    {
+        Simulator sim = new Simulator(seed);
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void lockSupportPark_parkerSuspendsAndResumesViaUnpark()
     {
-        try (Simulator sim = simulator(42L);
+        try (Simulator sim = instrumentedSimulator(42L);
              Session session = sim.byStep((SerializableRunnable) () ->
         {
             // Thread.start() replaces the original Thread with an InterceptibleThread.
@@ -83,7 +91,7 @@ public class LockSupportParkUnparkTest extends StepApiTestSupport
     @Test
     void lockSupportParkNanos_nothingHappensWithoutStep()
     {
-        try (Simulator sim = simulator(42L);
+        try (Simulator sim = instrumentedSimulator(42L);
              Session session = sim.byStep((SerializableRunnable) () -> {
             Thread[] parkerRef = { null };
             var ready = CassandraCountDownLatch.newCountDownLatch(1);

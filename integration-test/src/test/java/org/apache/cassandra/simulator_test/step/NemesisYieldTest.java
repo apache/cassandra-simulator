@@ -21,7 +21,10 @@ package org.apache.cassandra.simulator_test.step;
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.SharedTestState;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
+import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
+import org.apache.cassandra.simulator.systems.InterceptorOfSystemMethods.Global;
 import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.junit.jupiter.api.Test;
 
@@ -33,16 +36,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class NemesisYieldTest extends StepApiTestSupport
 {
+    private static Simulator instrumentedSimulator(long seed)
+    {
+        Simulator sim = new Simulator(seed);
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void nemesis_yieldsCallerAllowingOtherThreadToRun()
     {
-        try (Simulator sim = simulator(42L);
+        try (Simulator sim = instrumentedSimulator(42L);
              Session session = sim.byStep((SerializableRunnable) () ->
         {
             var done = CassandraCountDownLatch.newCountDownLatch(2);
 
             new Thread(() -> {
-                org.apache.cassandra.simulator.systems.InterceptorOfSystemMethods.Global.nemesis(1.0f);
+                Global.nemesis(1.0f);
                 SharedTestState.threadRan.incrementAndGet();
                 done.decrement();
             }, "A").start();
@@ -53,24 +63,21 @@ public class NemesisYieldTest extends StepApiTestSupport
             }, "B").start();
 
             try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-        }))
+        }).enableDebug())
         {
-            assertEquals(0, SharedTestState.threadRan.get(),  "A has not run yet");
+            ObservableAction nemesis = session.stepUntil(ObservableAction.Kind.NEMESIS_CAPTURED).orElseThrow();
+            assertTrue(nemesis.threadName().contains("A"));
+            assertEquals(0, SharedTestState.threadRan.get(),  "A is suspended at nemesis");
             assertEquals(0, SharedTestState.eventCount.get(), "B has not run yet");
 
-            assertTrue(session.stepThrough(1));
-            assertEquals(0, SharedTestState.threadRan.get(),  "A queued, not run");
-            assertEquals(0, SharedTestState.eventCount.get(), "B queued, not run");
-
-            assertTrue(session.stepThrough(1));
-            assertEquals(0, SharedTestState.threadRan.get(),  "A suspended at nemesis, not yet past it");
-
-            assertTrue(session.stepThrough(1));
+            ObservableAction otherThread = session.stepUntil(InstrumentedCassandraCountDownLatch.DECREMENT).orElseThrow();
+            assertTrue(otherThread.threadName().contains("B"));
             assertEquals(1, SharedTestState.eventCount.get(), "B ran while A was suspended at nemesis");
-            assertEquals(0, SharedTestState.threadRan.get(),  "A not yet resumed");
+            assertEquals(0, SharedTestState.threadRan.get(),  "A has not resumed");
 
-            assertTrue(session.stepThrough(1));
-            assertEquals(1, SharedTestState.threadRan.get(),  "A resumed and completed");
+            ObservableAction resumed = session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).orElseThrow();
+            assertEquals(Long.valueOf(nemesis.threadId()), resumed.targetThreadId());
+            assertEquals(1, SharedTestState.threadRan.get(), "A resumed after the nemesis wakeup");
         }
     }
 }

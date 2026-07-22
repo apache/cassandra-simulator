@@ -75,7 +75,12 @@ public class IoStepApiTest
 
     private static Simulator simulator(long seed)
     {
-        Simulator sim = new Simulator(seed);
+        return new Simulator(seed);
+    }
+
+    private static Simulator instrumentedSimulator(long seed)
+    {
+        Simulator sim = simulator(seed);
         sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
         return sim;
     }
@@ -87,7 +92,7 @@ public class IoStepApiTest
         try
         {
             String pathString = path.toString();
-            try (Simulator sim = simulator(42L);
+            try (Simulator sim = instrumentedSimulator(42L);
                  Session session = sim.byStep((SerializableRunnable) () -> {
                 var done = CassandraCountDownLatch.newCountDownLatch(2);
 
@@ -301,7 +306,7 @@ public class IoStepApiTest
         try
         {
             String pathString = path.toString();
-            try (Simulator sim = simulator(42L);
+            try (Simulator sim = instrumentedSimulator(42L);
                  Session session = sim.byStep((SerializableRunnable) () -> {
                 var done = CassandraCountDownLatch.newCountDownLatch(2);
 

@@ -38,10 +38,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class InstrumentedCassandraCountDownLatchTest extends StepApiTestSupport
 {
+    private static Simulator instrumentedSimulator(long seed, float monitorDelayChance)
+    {
+        Simulator sim = new Simulator(seed, monitorDelayChance);
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void await_blocksUntilDecrement()
     {
-        try (Simulator sim = simulator(42L, 1.0f);
+        try (Simulator sim = instrumentedSimulator(42L, 1.0f);
              Session session = sim.byStep((SerializableRunnable) () -> {
                  var latch = CassandraCountDownLatch.newCountDownLatch(1);
 
@@ -83,7 +90,7 @@ public class InstrumentedCassandraCountDownLatchTest extends StepApiTestSupport
     @Test
     void await_requiresAllDecrements()
     {
-        try (Simulator sim = simulator(42L, 1.0f);
+        try (Simulator sim = instrumentedSimulator(42L, 1.0f);
              Session session = sim.byStep((SerializableRunnable) () -> {
                  int count = 3;
                  var latch = CassandraCountDownLatch.newCountDownLatch(count);
@@ -126,7 +133,7 @@ public class InstrumentedCassandraCountDownLatchTest extends StepApiTestSupport
     @Test
     void await_doesNotBlockWhenCountIsZero()
     {
-        try (Simulator sim = simulator(42L, 1.0f);
+        try (Simulator sim = instrumentedSimulator(42L, 1.0f);
              Session session = sim.byStep((SerializableRunnable) () -> {
                  var latch = CassandraCountDownLatch.newCountDownLatch(0);
 

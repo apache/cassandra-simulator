@@ -36,6 +36,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class ThreadStartTest extends StepApiTestSupport
 {
+    private static Simulator instrumentedSimulator(long seed)
+    {
+        Simulator sim = new Simulator(seed);
+        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
+        return sim;
+    }
+
     @Test
     void threadStart_workerBodyRunsInSeparateStep()
     {
@@ -59,7 +66,7 @@ public class ThreadStartTest extends StepApiTestSupport
     @Test
     void threadStart_withLatch_nothingHappensWithoutStep()
     {
-        try (Simulator sim = simulator(42L);
+        try (Simulator sim = instrumentedSimulator(42L);
              Session session = sim.byStep((SerializableRunnable) () -> {
             var done = CassandraCountDownLatch.newCountDownLatch(1);
 
