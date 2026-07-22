@@ -17,12 +17,12 @@ java {
 }
 
 dependencies {
-    implementation fileTree(dir: '../build/lib/jars', exclude: ['logback-*.jar', 'slf4j-api-*.jar'])
-    implementation files('../build/classes/main', '../modules/accord/accord-core/build/classes/java/main')
-
-    testImplementation files('../build/test/classes', '../modules/accord/accord-core/build/classes/java/test')
+    implementation 'com.google.guava:guava:33.2.1-jre'
+    implementation 'com.google.code.findbugs:jsr305:3.0.2'
+    implementation 'org.jctools:jctools-core:4.0.5'
     implementation 'org.slf4j:slf4j-api:1.7.36'
 
+    testImplementation 'org.agrona:agrona:1.22.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.assertj:assertj-core:3.26.3'
     testImplementation 'org.quicktheories:quicktheories:0.26'

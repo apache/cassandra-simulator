@@ -1,49 +1,24 @@
-/*
- * Licensed to the Apache Software Foundation (ASF) under one
- * or more contributor license agreements.  See the NOTICE file
- * distributed with this work for additional information
- * regarding copyright ownership.  The ASF licenses this file
- * to you under the Apache License, Version 2.0 (the
- * "License"); you may not use this file except in compliance
- * with the License.  You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package org.apache.cassandra.journal;
 
 import java.nio.ByteBuffer;
 
 import accord.utils.Invariants;
-import org.apache.cassandra.concurrent.ExecutorPlus;
 import org.apache.cassandra.io.util.File;
-import org.apache.cassandra.utils.concurrent.OpOrder;
-import org.apache.cassandra.utils.concurrent.Ref;
-import org.apache.cassandra.utils.concurrent.SelfRefCounted;
 
-public abstract class Segment<K, V> implements SelfRefCounted<Segment<K, V>>, Comparable<Segment<K, V>>
+public abstract class Segment<K, V> implements Comparable<Segment<K, V>>
 {
-    protected abstract static class Tidier implements Tidy, Runnable
+    public static class Tidier implements Runnable
     {
-        OpOrder.Barrier await;
-        ExecutorPlus executor;
+        public java.util.concurrent.Executor executor = org.apache.cassandra.concurrent.ImmediateExecutor.INSTANCE;
+        public org.apache.cassandra.utils.concurrent.OpOrder.Barrier await;
 
-        abstract void onUnreferenced();
-
-        public final void run()
+        @Override
+        public void run()
         {
-            await.await();
-            onUnreferenced();
-        }
-
-        public final void tidy()
-        {
-            executor.execute(this);
+            executor.execute(() -> {
+                if (await != null)
+                    await.await();
+            });
         }
     }
 
@@ -51,7 +26,6 @@ public abstract class Segment<K, V> implements SelfRefCounted<Segment<K, V>>, Co
     final Descriptor descriptor;
     final Metadata metadata;
     final KeySupport<K> keySupport;
-
     ByteBuffer buffer;
 
     Segment(Descriptor descriptor, Metadata metadata, KeySupport<K> keySupport)
@@ -63,22 +37,11 @@ public abstract class Segment<K, V> implements SelfRefCounted<Segment<K, V>>, Co
     }
 
     abstract Index<K> index();
-
     abstract boolean isActive();
-
     boolean isStatic() { return !isActive(); }
-
     abstract ActiveSegment<K, V> asActive();
     abstract StaticSegment<K, V> asStatic();
-
-    public long id()
-    {
-        return descriptor.timestamp;
-    }
-
-    /*
-     * Reading entries (by id, by offset, iterate)
-     */
+    public long id() { return descriptor.timestamp; }
 
     boolean readLast(K id, RecordConsumer<K> consumer)
     {
@@ -111,11 +74,12 @@ public abstract class Segment<K, V> implements SelfRefCounted<Segment<K, V>>, Co
     {
         long[] all = index().lookUpAll(id);
         int prevOffset = Integer.MAX_VALUE;
-        for (int i = 0; i < all.length; i++)
+        for (long record : all)
         {
-            int offset = Index.readOffset(all[i]);
-            int size = Index.readSize(all[i]);
+            int offset = Index.readOffset(record);
+            int size = Index.readSize(record);
             Invariants.require(offset < prevOffset);
+            prevOffset = offset;
             Invariants.require(read(offset, size, into), "Read should always return true");
             Invariants.require(id.equals(into.key), "Index for %s read incorrect key: expected %s but read %s", descriptor, id, into.key);
             onEntry.accept(descriptor.timestamp, offset, into.key, into.value, into.userVersion);
@@ -129,20 +93,5 @@ public abstract class Segment<K, V> implements SelfRefCounted<Segment<K, V>>, Co
     }
 
     abstract boolean read(int offset, int size, EntrySerializer.EntryHolder<K> into);
-
     abstract void close(Journal<K, V> journal);
-
-    void release(Journal<K, V> journal)
-    {
-        Ref<Segment<K, V>> selfRef = selfRef();
-        Tidier tidier = (Tidier) selfRef.tidier();
-        if (journal != null)
-        {
-            // permitted to be null ONLY for tests
-            tidier.await = journal.readOrder.newBarrier();
-            tidier.await.issue();
-            tidier.executor = journal.tidy;
-        }
-        selfRef.release();
-    }
 }

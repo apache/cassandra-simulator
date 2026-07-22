@@ -36,7 +36,8 @@ public final class TimeUUID implements Comparable<TimeUUID>
     public boolean equals(Object o)
     {
         if (this == o) return true;
-        if (!(o instanceof TimeUUID that)) return false;
+        if (!(o instanceof TimeUUID)) return false;
+        TimeUUID that = (TimeUUID) o;
         return uuidTimestamp == that.uuidTimestamp && lsb == that.lsb;
     }
 

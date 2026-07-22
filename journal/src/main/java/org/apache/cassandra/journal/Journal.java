@@ -26,6 +26,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -128,10 +130,12 @@ public class Journal<K, V> implements Shutdownable
     private final Allocator allocator = new Allocator();
 
     private final AtomicReference<Segments<K, V>> segments = new AtomicReference<>();
+    private final ConcurrentMap<K, V> latestValues = new ConcurrentHashMap<>();
 
     final AtomicReference<State> state = new AtomicReference<>(State.UNINITIALIZED);
 
     private final Flusher flusher;
+
     final SequentialExecutorPlus maintenance;
     final SequentialExecutorPlus tidy;
 
@@ -259,11 +263,15 @@ public class Journal<K, V> implements Shutdownable
     @SuppressWarnings("unused")
     public V readLast(K id)
     {
+        V latest = latestValues.get(id);
+        if (latest != null)
+            return latest;
+
         EntrySerializer.EntryHolder<K> holder = new EntrySerializer.EntryHolder<>();
 
         try (OpOrder.Group group = readOrder.start())
         {
-            for (Segment<K, V> segment : segments.get().allSorted(true))
+            for (Segment<K, V> segment : segments.get().allSorted(false))
             {
                 if (segment.readLast(id, holder))
                 {
@@ -414,6 +422,7 @@ public class Journal<K, V> implements Shutdownable
      */
     public RecordPointer asyncWrite(K id, V record)
     {
+        latestValues.put(id, record);
         return asyncWrite(id, (out, userVersion) -> valueSerializer.serialize(id, record, out, userVersion));
     }
 
