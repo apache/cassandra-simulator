@@ -65,6 +65,7 @@ import org.apache.cassandra.simulator.utils.NoSimulation;
 
 import static org.apache.cassandra.simulator.Action.Modifiers.NONE;
 import static org.apache.cassandra.simulator.Action.Modifiers.START_THREAD;
+import static org.apache.cassandra.simulator.InterceptHelper.methodDescriptor;
 
 /**
  * Thin orchestrator that wires together all simulator subsystems for testing.
@@ -232,6 +233,78 @@ public class Simulator implements AutoCloseable
                                                         "(I)Ljava/util/concurrent/ScheduledExecutorService;"));
         customRules.add(new InterceptRule.FactoryMethod("java/util/concurrent/Executors", "newSingleThreadScheduledExecutor",
                                                         "()Ljava/util/concurrent/ScheduledExecutorService;"));
+
+        // Preserve the standard ThreadFactory overloads. Their factory argument is intentionally
+        // discarded because simulated executors create InterceptibleThread instances themselves.
+        customRules.add(new InterceptRule.FactoryMethod("java/util/concurrent/Executors", "newFixedThreadPool",
+                                                        "(ILjava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;"));
+        customRules.add(new InterceptRule.FactoryMethod("java/util/concurrent/Executors", "newSingleThreadExecutor",
+                                                        "(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;"));
+        customRules.add(new InterceptRule.FactoryMethod("java/util/concurrent/Executors", "newCachedThreadPool",
+                                                        "(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;"));
+        customRules.add(new InterceptRule.FactoryMethod("java/util/concurrent/Executors", "newScheduledThreadPool",
+                                                        "(ILjava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ScheduledExecutorService;"));
+        customRules.add(new InterceptRule.FactoryMethod("java/util/concurrent/Executors", "newSingleThreadScheduledExecutor",
+                                                        "(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ScheduledExecutorService;"));
+    }
+
+    /**
+     * Redirects selected instance methods on {@code fromClass} to public static methods on
+     * {@code interceptorClass}. Each target method must be annotated with {@link Intercept}; its
+     * first parameter receives the original invocation's receiver and its remaining signature
+     * must match the source method exactly.
+     */
+    public Simulator interceptMethods(Class<?> fromClass, Class<?> interceptorClass)
+    {
+        if (state != State.NEW)
+            throw new IllegalStateException("interceptMethods() must be called before ensureStarted()");
+
+        String fromClassInternal = fromClass.getName().replace('.', '/');
+        boolean found = false;
+        for (Method interceptor : interceptorClass.getMethods())
+        {
+            if (!interceptor.isAnnotationPresent(Intercept.class))
+                continue;
+            found = true;
+
+            if (!Modifier.isStatic(interceptor.getModifiers()))
+                throw new IllegalArgumentException("Intercept method must be static: " + interceptor);
+
+            Class<?>[] interceptorParameters = interceptor.getParameterTypes();
+            if (interceptorParameters.length == 0 || !interceptorParameters[0].isAssignableFrom(fromClass))
+                throw new IllegalArgumentException("First parameter must accept " + fromClass.getName() + ": " + interceptor);
+
+            Class<?>[] sourceParameters = new Class<?>[interceptorParameters.length - 1];
+            System.arraycopy(interceptorParameters, 1, sourceParameters, 0, sourceParameters.length);
+
+            final Method source;
+            try
+            {
+                source = fromClass.getMethod(interceptor.getName(), sourceParameters);
+            }
+            catch (NoSuchMethodException e)
+            {
+                throw new IllegalArgumentException("No source method matching intercept method " + interceptor, e);
+            }
+
+            if (Modifier.isStatic(source.getModifiers()))
+                throw new IllegalArgumentException("Source method must be an instance method: " + source);
+            if (source.getReturnType() != interceptor.getReturnType())
+                throw new IllegalArgumentException("Intercept method must return " + source.getReturnType().getName() + ": " + interceptor);
+
+            InterceptRule.MethodCall rule = new InterceptRule.MethodCall(fromClassInternal,
+                                                                         source.getName(),
+                                                                         methodDescriptor(source),
+                                                                         interceptor.getDeclaringClass().getName().replace('.', '/'),
+                                                                         interceptor.getName(),
+                                                                         methodDescriptor(interceptor));
+            customRules.remove(rule);
+            customRules.add(rule);
+        }
+
+        if (!found)
+            throw new IllegalArgumentException(interceptorClass.getName() + " declares no public @Intercept methods");
+        return this;
     }
 
     /**
@@ -311,7 +384,7 @@ public class Simulator implements AutoCloseable
             String ownerInternal = target.getName().replace('.', '/');
             String implInternal  = implClass.getName().replace('.', '/');
             customRules.removeIf(r -> r instanceof InterceptRule.Constructor
-                                      && ((InterceptRule.Constructor) r).ownerInternal.equals(ownerInternal));
+                                      && ((InterceptRule.Constructor) r).fromClass.equals(ownerInternal));
             customRules.add(new InterceptRule.Constructor(ownerInternal, implInternal));
 
             validateConstructorCompatibility(target, implClass);
@@ -363,31 +436,6 @@ public class Simulator implements AutoCloseable
             throw new IllegalArgumentException(implClass.getName() + " is missing constructors matching: " + missing);
     }
 
-    /** Returns the JVM method descriptor for a {@link Method}. */
-    private static String methodDescriptor(Method m)
-    {
-        StringBuilder sb = new StringBuilder("(");
-        for (Class<?> p : m.getParameterTypes())
-            sb.append(typeDescriptor(p));
-        sb.append(')').append(typeDescriptor(m.getReturnType()));
-        return sb.toString();
-    }
-
-    private static String typeDescriptor(Class<?> type)
-    {
-        if (type == void.class)    return "V";
-        if (type == boolean.class) return "Z";
-        if (type == byte.class)    return "B";
-        if (type == char.class)    return "C";
-        if (type == short.class)   return "S";
-        if (type == int.class)     return "I";
-        if (type == long.class)    return "J";
-        if (type == float.class)   return "F";
-        if (type == double.class)  return "D";
-        if (type.isArray())        return type.getName().replace('.', '/');
-        return "L" + type.getName().replace('.', '/') + ";";
-    }
-
     /**
      * Register a custom factory for a specific static method, bypassing constructor-matching.
      * Use this when the implementation class constructor signature differs from the interface
@@ -404,7 +452,10 @@ public class Simulator implements AutoCloseable
         String ownerInternal = owner.getName().replace('.', '/');
         for (Method m : owner.getMethods())
         {
-            if (!m.getName().equals(methodName) || !Modifier.isStatic(m.getModifiers()))
+            if (!m.getName().equals(methodName)
+                || !Modifier.isStatic(m.getModifiers())
+                || m.getParameterCount() != 1
+                || m.getParameterTypes()[0] != int.class)
                 continue;
             customRules.add(new InterceptRule.FactoryMethod(ownerInternal, methodName, methodDescriptor(m)));
             InterceptorOfGlobalMethods.Global.registerFactory(ownerInternal, methodName, factory);

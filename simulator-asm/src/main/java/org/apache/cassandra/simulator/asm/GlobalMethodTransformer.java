@@ -174,13 +174,9 @@ class GlobalMethodTransformer extends MethodVisitor
             else
                 super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
         }
-        else if (globalMethods && applyFactoryMethodRule(opcode, owner, name, descriptor, isInterface))
+        else if (globalMethods && applyMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn))
         {
-            // handled by applyFactoryMethodRule
-        }
-        else if (globalMethods && applyConstructorInitRule(opcode, owner, name, descriptor, isFirstMethodInsn))
-        {
-            // handled by applyConstructorInitRule
+            // emitted by the matching rule
         }
         else
         {
@@ -188,115 +184,118 @@ class GlobalMethodTransformer extends MethodVisitor
         }
     }
 
-    /** Returns true and emits the redirect if a FactoryMethod rule matches this INVOKESTATIC. */
-    private boolean applyFactoryMethodRule(int opcode, String owner, String name, String descriptor, boolean isInterface)
+    /**
+     * Finds and applies at most one rule, traversing the rule set once for this invocation.
+     */
+    private boolean applyMethodRule(int opcode, String owner, String name, String descriptor, boolean isFirstMethodInsn)
     {
-        if (opcode != Opcodes.INVOKESTATIC)
-            return false;
         for (InterceptRule rule : customRules)
         {
-            if (rule instanceof InterceptRule.FactoryMethod)
-            {
-                InterceptRule.FactoryMethod fm = (InterceptRule.FactoryMethod) rule;
-                if (owner.equals(fm.ownerInternal) && name.equals(fm.methodName))
-                {
-                    transformer.witness(GLOBAL_METHOD);
-                    int closeParen = descriptor.indexOf(')');
-                    String paramPart = descriptor.substring(1, closeParen); // e.g. "" or "I"
-                    String returnDescriptor = descriptor.substring(closeParen + 1);
-                    String key = fm.ownerInternal + '.' + name;
+            if (!rule.match(opcode, owner, name, descriptor))
+                continue;
 
-                    if (paramPart.isEmpty())
-                    {
-                        // Zero-arg factory: push key, call dispatchZeroArg(String)
-                        super.visitLdcInsn(key);
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                                             "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
-                                             "dispatchZeroArg", "(Ljava/lang/String;)Ljava/lang/Object;", false);
-                    }
-                    else if (paramPart.equals("I"))
-                    {
-                        // Int-arg factory: int is already on stack. Push key, SWAP, call dispatchIntArg(String, int).
-                        super.visitLdcInsn(key);
-                        super.visitInsn(Opcodes.SWAP);
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                                             "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
-                                             "dispatchIntArg", "(Ljava/lang/String;I)Ljava/lang/Object;", false);
-                    }
-                    else if (paramPart.equals("Ljava/util/concurrent/ThreadFactory;"))
-                    {
-                        // Single-ThreadFactory variant: POP the factory (ignored - intercepting executor
-                        // always creates InterceptibleThread internally), then dispatch as zero-arg.
-                        super.visitInsn(Opcodes.POP);
-                        super.visitLdcInsn(key);
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                                             "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
-                                             "dispatchZeroArg", "(Ljava/lang/String;)Ljava/lang/Object;", false);
-                    }
-                    else if (paramPart.equals("ILjava/util/concurrent/ThreadFactory;"))
-                    {
-                        // Int + ThreadFactory variant: POP the factory (top of stack), then dispatch as int-arg.
-                        super.visitInsn(Opcodes.POP);
-                        super.visitLdcInsn(key);
-                        super.visitInsn(Opcodes.SWAP);
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                                             "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
-                                             "dispatchIntArg", "(Ljava/lang/String;I)Ljava/lang/Object;", false);
-                    }
-                    else
-                    {
-                        throw new UnsupportedOperationException("Unsupported factory descriptor: " + descriptor);
-                    }
-                    // CHECKCAST the result back to the original return type.
-                    if (returnDescriptor.startsWith("L") && returnDescriptor.endsWith(";"))
-                        super.visitTypeInsn(Opcodes.CHECKCAST, returnDescriptor.substring(1, returnDescriptor.length() - 1));
+            switch (rule.kind())
+            {
+                case FACTORY_METHOD:
+                    applyFactoryMethod((InterceptRule.FactoryMethod) rule, descriptor);
                     return true;
-                }
+
+                case CONSTRUCTOR:
+                    InterceptRule.Constructor constructor = (InterceptRule.Constructor) rule;
+                    // Preserve the replacement class's own super/this constructor invocation.
+                    if (transformer.className().equals(constructor.toClass)
+                        && methodName.equals("<init>")
+                        && isFirstMethodInsn)
+                        return false;
+
+                    transformer.witness(GLOBAL_METHOD);
+                    super.visitMethodInsn(opcode, constructor.toClass, name, descriptor, false);
+                    return true;
+
+                case METHOD_CALL:
+                    InterceptRule.MethodCall methodCall = (InterceptRule.MethodCall) rule;
+                    transformer.witness(GLOBAL_METHOD);
+                    // The original receiver is already beneath the arguments on the operand stack.
+                    // The target descriptor consumes it as its first parameter.
+                    super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                          methodCall.toClass,
+                                          methodCall.toMethod,
+                                          methodCall.toMethodDescriptor,
+                                          false);
+                    return true;
+
+                default:
+                    throw new AssertionError(rule.kind());
             }
         }
         return false;
     }
 
-    /** Returns true and emits the redirect if a Constructor rule matches this INVOKESPECIAL <init>. */
-    private boolean applyConstructorInitRule(int opcode, String owner, String name, String descriptor, boolean isFirstMethodInsn)
+    private void applyFactoryMethod(InterceptRule.FactoryMethod factoryMethod, String descriptor)
     {
-        if (opcode != Opcodes.INVOKESPECIAL || !name.equals("<init>"))
-            return false;
-        for (InterceptRule rule : customRules)
+        transformer.witness(GLOBAL_METHOD);
+
+        int closeParen = descriptor.indexOf(')');
+        String parameters = descriptor.substring(1, closeParen);
+        String returnDescriptor = descriptor.substring(closeParen + 1);
+        String key = factoryMethod.fromClass + '.' + factoryMethod.methodName;
+
+        if (parameters.isEmpty())
         {
-            if (rule instanceof InterceptRule.Constructor)
-            {
-                InterceptRule.Constructor cr = (InterceptRule.Constructor) rule;
-                if (owner.equals(cr.ownerInternal))
-                {
-                    // Don't redirect the super.<init> call inside the replacement class itself
-                    if (transformer.className().equals(cr.implInternal) && methodName.equals("<init>") && isFirstMethodInsn)
-                        return false;
-                    transformer.witness(GLOBAL_METHOD);
-                    super.visitMethodInsn(opcode, cr.implInternal, name, descriptor, false);
-                    return true;
-                }
-            }
+            super.visitLdcInsn(key);
+            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                  "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
+                                  "dispatchZeroArg", "(Ljava/lang/String;)Ljava/lang/Object;", false);
         }
-        return false;
+        else if (parameters.equals("I"))
+        {
+            super.visitLdcInsn(key);
+            super.visitInsn(Opcodes.SWAP);
+            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                  "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
+                                  "dispatchIntArg", "(Ljava/lang/String;I)Ljava/lang/Object;", false);
+        }
+        else if (parameters.equals("Ljava/util/concurrent/ThreadFactory;"))
+        {
+            super.visitInsn(Opcodes.POP);
+            super.visitLdcInsn(key);
+            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                  "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
+                                  "dispatchZeroArg", "(Ljava/lang/String;)Ljava/lang/Object;", false);
+        }
+        else if (parameters.equals("ILjava/util/concurrent/ThreadFactory;"))
+        {
+            super.visitInsn(Opcodes.POP);
+            super.visitLdcInsn(key);
+            super.visitInsn(Opcodes.SWAP);
+            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                  "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global",
+                                  "dispatchIntArg", "(Ljava/lang/String;I)Ljava/lang/Object;", false);
+        }
+        else
+        {
+            throw new UnsupportedOperationException("Unsupported factory descriptor: " + descriptor);
+        }
+
+        if (returnDescriptor.startsWith("L") && returnDescriptor.endsWith(";"))
+            super.visitTypeInsn(Opcodes.CHECKCAST, returnDescriptor.substring(1, returnDescriptor.length() - 1));
     }
 
     @Override
     public void visitTypeInsn(int opcode, String type)
     {
-        if (globalMethods && opcode == Opcodes.NEW)
+        if (globalMethods)
         {
             for (InterceptRule rule : customRules)
             {
-                if (rule instanceof InterceptRule.Constructor)
-                {
-                    InterceptRule.Constructor cr = (InterceptRule.Constructor) rule;
-                    if (type.equals(cr.ownerInternal))
-                    {
-                        super.visitTypeInsn(opcode, cr.implInternal);
-                        return;
-                    }
-                }
+                if (!rule.match(opcode, type, null, null))
+                    continue;
+
+                if (rule.kind() != InterceptRule.Kind.CONSTRUCTOR)
+                    throw new AssertionError(rule.kind());
+
+                super.visitTypeInsn(opcode, ((InterceptRule.Constructor) rule).toClass);
+                return;
             }
         }
         super.visitTypeInsn(opcode, type);
