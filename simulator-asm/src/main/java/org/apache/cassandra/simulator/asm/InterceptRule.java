@@ -20,31 +20,54 @@ package org.apache.cassandra.simulator.asm;
 
 import java.util.Objects;
 
+import org.apache.cassandra.simulator.asm.InterceptRules.RuleOrRules;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /**
  * A bytecode interception rule applied by {@link GlobalMethodTransformer}.
  */
-public abstract class InterceptRule
+public abstract class InterceptRule extends RuleOrRules
 {
     public enum Kind
     {
         FACTORY_METHOD,
         CONSTRUCTOR,
-        METHOD_CALL
+        METHOD_CALL,
+        STATIC_METHOD_CALL
     }
 
     private final Kind kind;
+    public final String fromClass;
 
-    private InterceptRule(Kind kind)
+    private InterceptRule(Kind kind, String fromClass)
     {
         this.kind = kind;
+        this.fromClass = fromClass;
     }
 
     public final Kind kind()
     {
         return kind;
+    }
+
+    public final String sourceOwner()
+    {
+        return fromClass;
+    }
+
+    @Override
+    final int size()
+    {
+        return 1;
+    }
+
+    @Override
+    final InterceptRule get(int index)
+    {
+        if (index != 0)
+            throw new IndexOutOfBoundsException(index);
+        return this;
     }
 
     /**
@@ -59,14 +82,12 @@ public abstract class InterceptRule
      */
     public static final class FactoryMethod extends InterceptRule
     {
-        public final String fromClass;
         public final String methodName;
         public final String descriptor;
 
         public FactoryMethod(String fromClass, String methodName, String descriptor)
         {
-            super(Kind.FACTORY_METHOD);
-            this.fromClass = fromClass;
+            super(Kind.FACTORY_METHOD, fromClass);
             this.methodName = methodName;
             this.descriptor = descriptor;
         }
@@ -114,13 +135,11 @@ public abstract class InterceptRule
      */
     public static final class Constructor extends InterceptRule
     {
-        public final String fromClass;
         public final String toClass;
 
         public Constructor(String fromClass, String toClass)
         {
-            super(Kind.CONSTRUCTOR);
-            this.fromClass = fromClass;
+            super(Kind.CONSTRUCTOR, fromClass);
             this.toClass = toClass;
         }
 
@@ -155,6 +174,60 @@ public abstract class InterceptRule
     }
 
     /**
+     * Redirects a static invocation to the same method on another class.
+     *
+     * Keeping the method name and descriptor fixed makes this a class substitution rather than
+     * a general bytecode rewrite.
+     */
+    public static final class StaticMethodCall extends InterceptRule
+    {
+        public final String sourceMethod;
+        public final String descriptor;
+        public final String destClass;
+
+        public StaticMethodCall(String sourceClass, String sourceMethod, String descriptor, String destClass)
+        {
+            super(Kind.STATIC_METHOD_CALL, sourceClass);
+            this.sourceMethod = sourceMethod;
+            this.descriptor = descriptor;
+            this.destClass = destClass;
+        }
+
+        @Override
+        public boolean match(int opcode, String owner, String name, String descriptor)
+        {
+            return opcode == Opcodes.INVOKESTATIC
+                   && fromClass.equals(owner)
+                   && sourceMethod.equals(name)
+                   && this.descriptor.equals(descriptor);
+        }
+
+        @Override
+        public boolean equals(Object o)
+        {
+            if (!(o instanceof StaticMethodCall))
+                return false;
+            StaticMethodCall that = (StaticMethodCall) o;
+            return fromClass.equals(that.fromClass)
+                   && sourceMethod.equals(that.sourceMethod)
+                   && descriptor.equals(that.descriptor);
+        }
+
+        @Override
+        public int hashCode()
+        {
+            return Objects.hash(fromClass, sourceMethod, descriptor);
+        }
+
+        @Override
+        public String toString()
+        {
+            return "StaticMethodCall(" + fromClass + '.' + sourceMethod + descriptor
+                   + " -> " + destClass + '.' + sourceMethod + descriptor + ')';
+        }
+    }
+
+    /**
      * Redirects an instance invocation to a static method.
      *
      * The source receiver remains on the operand stack. Consequently, the target method's
@@ -163,27 +236,22 @@ public abstract class InterceptRule
      */
     public static final class MethodCall extends InterceptRule
     {
-        public final String fromClass;
         public final String fromMethod;
         public final String fromMethodDescriptor;
         public final String toClass;
-        public final String toMethod;
         public final String toMethodDescriptor;
 
         public MethodCall(String fromClass,
                           String fromMethod,
                           String fromMethodDescriptor,
                           String toClass,
-                          String toMethod,
                           String toMethodDescriptor)
         {
-            super(Kind.METHOD_CALL);
-            this.fromClass = fromClass;
+            super(Kind.METHOD_CALL, fromClass);
             this.fromMethod = fromMethod;
             this.fromMethodDescriptor = fromMethodDescriptor;
             validateDescriptors(fromMethodDescriptor, toMethodDescriptor);
             this.toClass = toClass;
-            this.toMethod = toMethod;
             this.toMethodDescriptor = toMethodDescriptor;
         }
 
@@ -237,7 +305,7 @@ public abstract class InterceptRule
         public String toString()
         {
             return "MethodCall(" + fromClass + '.' + fromMethod + fromMethodDescriptor
-                   + " -> " + toClass + '.' + toMethod + toMethodDescriptor + ')';
+                   + " -> " + toClass + '.' + fromMethod + toMethodDescriptor + ')';
         }
     }
 }

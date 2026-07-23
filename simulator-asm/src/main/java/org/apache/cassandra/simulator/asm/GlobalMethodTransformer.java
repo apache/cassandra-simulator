@@ -18,9 +18,7 @@
 
 package org.apache.cassandra.simulator.asm;
 
-import java.util.Collections;
 import java.util.EnumSet;
-import java.util.Set;
 
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -48,7 +46,7 @@ class GlobalMethodTransformer extends MethodVisitor
 {
     private final ClassTransformer transformer;
     private final String methodName;
-    private final Set<InterceptRule> customRules;
+    private final InterceptRules customRules;
     /** Enables the bulk of built-in redirects: Thread.start, Executors, UUID, Unsafe,
      *  Uninterruptibles, TimeUnit.sleep, and Future.get. */
     private boolean globalMethods;
@@ -65,10 +63,10 @@ class GlobalMethodTransformer extends MethodVisitor
 
     public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent)
     {
-        this(flags, transformer, api, methodName, parent, Collections.emptySet());
+        this(flags, transformer, api, methodName, parent, InterceptRules.none());
     }
 
-    public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent, Set<InterceptRule> customRules)
+    public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent, InterceptRules customRules)
     {
         super(api, parent);
         this.globalMethods = flags.contains(GLOBAL_METHODS);
@@ -174,7 +172,7 @@ class GlobalMethodTransformer extends MethodVisitor
             else
                 super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
         }
-        else if (!customRules.isEmpty() && applyMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn))
+        else if (applyMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn))
         {
             // emitted by the matching rule
         }
@@ -189,8 +187,13 @@ class GlobalMethodTransformer extends MethodVisitor
      */
     private boolean applyMethodRule(int opcode, String owner, String name, String descriptor, boolean isFirstMethodInsn)
     {
-        for (InterceptRule rule : customRules)
+        InterceptRuleBucket candidates = customRules.forSourceOwner(owner);
+        if (candidates == null)
+            return false;
+
+        for (int i = 0, size = candidates.size(); i < size; i++)
         {
+            InterceptRule rule = candidates.get(i);
             if (!rule.match(opcode, owner, name, descriptor))
                 continue;
 
@@ -219,8 +222,18 @@ class GlobalMethodTransformer extends MethodVisitor
                     // The target descriptor consumes it as its first parameter.
                     super.visitMethodInsn(Opcodes.INVOKESTATIC,
                                           methodCall.toClass,
-                                          methodCall.toMethod,
+                                          methodCall.fromMethod,
                                           methodCall.toMethodDescriptor,
+                                          false);
+                    return true;
+
+                case STATIC_METHOD_CALL:
+                    InterceptRule.StaticMethodCall staticMethodCall = (InterceptRule.StaticMethodCall) rule;
+                    transformer.witness(GLOBAL_METHOD);
+                    super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                          staticMethodCall.destClass,
+                                          staticMethodCall.sourceMethod,
+                                          staticMethodCall.descriptor,
                                           false);
                     return true;
 
@@ -284,10 +297,12 @@ class GlobalMethodTransformer extends MethodVisitor
     @Override
     public void visitTypeInsn(int opcode, String type)
     {
-        if (!customRules.isEmpty() && opcode == Opcodes.NEW)
+        InterceptRuleBucket candidates;
+        if (opcode == Opcodes.NEW && (candidates = customRules.forSourceOwner(type)) != null)
         {
-            for (InterceptRule rule : customRules)
+            for (int i = 0, size = candidates.size(); i < size; i++)
             {
+                InterceptRule rule = candidates.get(i);
                 if (!rule.match(opcode, type, null, null))
                     continue;
 

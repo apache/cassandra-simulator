@@ -18,10 +18,8 @@
 
 package org.apache.cassandra.simulator.asm;
 
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import org.objectweb.asm.AnnotationVisitor;
@@ -107,7 +105,7 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
     private final NemesisFieldKind.Selector nemesisFieldSelector;
     private final Hashcode insertHashcode;
     private final MethodLogger methodLogger;
-    private final Set<InterceptRule> customRules;
+    private final InterceptRules customRules;
     private boolean isTransformed;
     private boolean isCacheablyTransformed = true;
     private final EnumSet<Flag> flags;
@@ -117,20 +115,20 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
 
     ClassTransformer(int api, String className, EnumSet<Flag> flags, Consumer<String> dependentTypes)
     {
-        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, null, null, null, null, Collections.emptySet(), dependentTypes);
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, null, null, null, null, InterceptRules.none(), dependentTypes);
     }
 
     ClassTransformer(int api, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, Consumer<String> dependentTypes)
     {
-        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, Collections.emptySet(), dependentTypes);
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, InterceptRules.none(), dependentTypes);
     }
 
-    ClassTransformer(int api, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, Set<InterceptRule> customRules, Consumer<String> dependentTypes)
+    ClassTransformer(int api, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, InterceptRules customRules, Consumer<String> dependentTypes)
     {
         this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, customRules, dependentTypes);
     }
 
-    private ClassTransformer(int api, ClassWriter classWriter, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, Set<InterceptRule> customRules, Consumer<String> dependentTypes)
+    private ClassTransformer(int api, ClassWriter classWriter, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, InterceptRules customRules, Consumer<String> dependentTypes)
     {
         super(api, classWriter);
         if (flags.contains(NEMESIS) && (nemesis == null || nemesisFieldSelector == null))

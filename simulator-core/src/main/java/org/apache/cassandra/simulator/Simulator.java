@@ -296,7 +296,6 @@ public class Simulator implements AutoCloseable
                                                                          source.getName(),
                                                                          methodDescriptor(source),
                                                                          interceptor.getDeclaringClass().getName().replace('.', '/'),
-                                                                         interceptor.getName(),
                                                                          methodDescriptor(interceptor));
             customRules.remove(rule);
             customRules.add(rule);

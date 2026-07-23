@@ -125,7 +125,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
     private final NemesisFieldKind.Selector nemesisFieldSelector;
     private final ClassLoader prewarmClassLoader;
     private final Predicate<String> prewarm;
-    private final Set<InterceptRule> customRules;
+    private final InterceptRules customRules;
     private final byte[] bufIn = new byte[4096];
     private final ByteArrayOutputStream bufOut = new ByteArrayOutputStream();
 
@@ -153,7 +153,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
         this.nemesisFieldSelector = nemesisFieldSelector;
         this.prewarmClassLoader = prewarmClassLoader;
         this.prewarm = prewarm;
-        this.customRules = customRules;
+        this.customRules = InterceptRules.index(customRules);
     }
 
     @Override
