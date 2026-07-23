@@ -18,13 +18,14 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.cassandra.simulator.step.ObservableAction;
 
 @PerClassLoader
-public class InterceptingCountDownLatch extends java.util.concurrent.CountDownLatch
+public class InterceptingCountDownLatch extends CountDownLatch
 {
     private final InterceptingAwaitable.InterceptingCondition inner = new InterceptingAwaitable.InterceptingCondition();
     private final AtomicInteger count;

@@ -1,16 +1,19 @@
 package org.apache.cassandra.journal;
 
 import java.nio.ByteBuffer;
+import java.util.concurrent.Executor;
 
 import accord.utils.Invariants;
+import org.apache.cassandra.concurrent.ImmediateExecutor;
 import org.apache.cassandra.io.util.File;
+import org.apache.cassandra.utils.concurrent.OpOrder;
 
 public abstract class Segment<K, V> implements Comparable<Segment<K, V>>
 {
     public static class Tidier implements Runnable
     {
-        public java.util.concurrent.Executor executor = org.apache.cassandra.concurrent.ImmediateExecutor.INSTANCE;
-        public org.apache.cassandra.utils.concurrent.OpOrder.Barrier await;
+        public Executor executor = ImmediateExecutor.INSTANCE;
+        public OpOrder.Barrier await;
 
         @Override
         public void run()

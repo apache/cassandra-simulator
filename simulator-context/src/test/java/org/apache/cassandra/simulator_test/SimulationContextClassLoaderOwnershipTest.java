@@ -20,6 +20,7 @@ package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
+import java.io.Serializable;
 import java.net.URL;
 
 import org.junit.jupiter.api.AfterEach;
@@ -45,7 +46,7 @@ public class SimulationContextClassLoaderOwnershipTest
 
     /** Force-isolated counter — each context gets a separate copy with its own static field. */
     @Isolated
-    public static class IsolatedCounter implements java.io.Serializable
+    public static class IsolatedCounter implements Serializable
     {
         public static int value = 0;
     }

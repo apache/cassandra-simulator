@@ -17,6 +17,7 @@ public class File
     private final Path path;
 
     public File(Path path) { this.path = path; }
+    // nosemgrep: java.no-fqn -- java.io.File conflicts with this class
     public File(java.io.File file) { this(file.toPath()); }
     public File(File parent, String child) { this(parent.path.resolve(child)); }
 
@@ -31,6 +32,7 @@ public class File
     public void deleteRecursiveOnExit() { path.toFile().deleteOnExit(); }
     public void move(File to) { try { Files.move(path, to.path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); } catch (IOException e) { try { Files.move(path, to.path, StandardCopyOption.REPLACE_EXISTING); } catch (IOException e2) { throw new RuntimeException(e2); } } }
     public FileChannel newReadChannel() throws IOException { return FileChannel.open(path, StandardOpenOption.READ); }
+    // nosemgrep: java.no-fqn -- java.io.File conflicts with this class
     public String[] listNames(FilenameFilter filter) throws IOException { java.io.File[] files = path.toFile().listFiles((dir, name) -> filter.accept(dir, name)); if (files == null) return new String[0]; String[] names = new String[files.length]; for (int i=0;i<files.length;i++) names[i] = files[i].getName(); return names; }
     public List<File> listUnchecked(Predicate<File> predicate) { try (DirectoryStream<Path> stream = Files.newDirectoryStream(path)) { List<File> out = new ArrayList<>(); for (Path p : stream) { File f = new File(p); if (predicate.test(f)) out.add(f); } return out; } catch (IOException e) { throw new RuntimeException(e); } }
     @Override public String toString() { return path.toString(); }

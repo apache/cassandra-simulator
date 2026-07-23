@@ -20,6 +20,7 @@ package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
+import java.io.Serializable;
 import java.net.URL;
 
 import org.junit.jupiter.api.AfterEach;
@@ -43,12 +44,12 @@ public class SimulationContextClassRoutingTest
 {
     // ── Fixtures ──────────────────────────────────────────────────────────────
 
-    public static class ForceIsolated implements java.io.Serializable {}
+    public static class ForceIsolated implements Serializable {}
 
-    public static class ForceShared   implements java.io.Serializable {}
+    public static class ForceShared   implements Serializable {}
 
     @Isolated
-    public static class AnnotatedIsolated implements java.io.Serializable {}
+    public static class AnnotatedIsolated implements Serializable {}
 
     private SimulationCluster<SimulationContext> cluster;
 

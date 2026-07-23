@@ -18,6 +18,7 @@
 
 package org.apache.cassandra.simulator.utils;
 
+import java.io.Closeable;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -56,9 +57,9 @@ public class Throwables {
         actions.forEach(a -> { try { a.run(); } catch (Throwable t) {} });
     }
 
-    public static Throwable close(Throwable existing, java.io.Closeable... closeables) { return existing; }
+    public static Throwable close(Throwable existing, Closeable... closeables) { return existing; }
 
-    public static void closeNonNull(java.io.Closeable... closeables) {}
+    public static void closeNonNull(Closeable... closeables) {}
 
     public static Throwable perform(Throwable existing, Runnable action) { return existing; }
 

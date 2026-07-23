@@ -1,0 +1,5 @@
+# Override Semgrep's built-in test-directory exclusion; test sources are checked too.
+.git/
+.gradle/
+.idea/
+**/build/

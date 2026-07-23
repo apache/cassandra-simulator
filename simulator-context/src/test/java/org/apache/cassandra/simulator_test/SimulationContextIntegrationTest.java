@@ -21,6 +21,7 @@ package org.apache.cassandra.simulator_test;
 import org.apache.cassandra.simulator.context.*;
 
 import java.io.NotSerializableException;
+import java.io.Serializable;
 import java.net.URL;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,13 +46,13 @@ public class SimulationContextIntegrationTest
     // ── Fixtures ──────────────────────────────────────────────────────────────
 
     @Isolated
-    public static class LocalCounter implements java.io.Serializable
+    public static class LocalCounter implements Serializable
     {
         public static int value = 0;
     }
 
     @Shared
-    public static class GlobalCounter implements java.io.Serializable
+    public static class GlobalCounter implements Serializable
     {
         public static final AtomicInteger value = new AtomicInteger(0);
     }

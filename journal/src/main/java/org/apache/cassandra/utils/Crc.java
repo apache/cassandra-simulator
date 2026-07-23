@@ -1,11 +1,12 @@
 package org.apache.cassandra.utils;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.zip.CRC32;
 
 public final class Crc
 {
-    public static class InvalidCrc extends java.io.IOException
+    public static class InvalidCrc extends IOException
     {
         public InvalidCrc(int read, int expected)
         {

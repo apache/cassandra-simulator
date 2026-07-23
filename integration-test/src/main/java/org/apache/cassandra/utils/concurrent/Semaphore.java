@@ -45,6 +45,7 @@ public interface Semaphore
     @Intercept
     static Semaphore newFairSemaphore(int permits) { return new Standard(permits, true); }
 
+    // nosemgrep: java.no-fqn -- JDK Semaphore conflicts with this interface
     class Standard extends java.util.concurrent.Semaphore implements Semaphore
     {
         private static final long serialVersionUID = 0L;

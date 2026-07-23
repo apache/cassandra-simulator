@@ -130,7 +130,7 @@ class MonitorMethodTransformer extends MethodNode
     void pushRef()
     {
         if (isInstanceMethod) instructions.add(new IntInsnNode(Opcodes.ALOAD, 0));
-        else instructions.add(new LdcInsnNode(org.objectweb.asm.Type.getType('L' + className + ';')));
+        else instructions.add(new LdcInsnNode(Type.getType('L' + className + ';')));
     }
 
     void pop()

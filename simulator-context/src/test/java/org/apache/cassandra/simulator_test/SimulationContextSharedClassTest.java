@@ -20,6 +20,7 @@ package org.apache.cassandra.simulator_test;
 
 import org.apache.cassandra.simulator.context.*;
 
+import java.io.Serializable;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,13 +50,13 @@ public class SimulationContextSharedClassTest
     // ── Fixtures ──────────────────────────────────────────────────────────────
 
     @Shared
-    public static class SharedCounter implements java.io.Serializable
+    public static class SharedCounter implements Serializable
     {
         public static final AtomicInteger value = new AtomicInteger(0);
     }
 
     /** Shared purely via the explicit sharedClasses[] list — no annotation. */
-    public static class ExplicitlyShared implements java.io.Serializable
+    public static class ExplicitlyShared implements Serializable
     {
         public static int marker = 0;
     }

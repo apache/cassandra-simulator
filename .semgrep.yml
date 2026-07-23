@@ -1,0 +1,17 @@
+rules:
+  - id: java.no-fqn
+    languages: [java]
+    severity: ERROR
+    message: Import $FQN and use its simple name instead of a fully qualified type name.
+    paths:
+      include:
+        - "**/src/**/*.java"
+    pattern-regex: |-
+      (?mx)
+      ^[\t ]*(?:package|import)\b[^\r\n]*(*SKIP)(*F)
+      | //[^\r\n]*(*SKIP)(*F)
+      | /\*(?s:.*?)\*/(*SKIP)(*F)
+      | """(?s:.*?)"""(*SKIP)(*F)
+      | "(?:\\.|[^"\\\r\n])*"(*SKIP)(*F)
+      | '(?:\\.|[^'\\\r\n])*'(*SKIP)(*F)
+      | (?P<FQN>\b(?:[a-z_][A-Za-z0-9_$]*\.)+[A-Z][A-Za-z0-9_$]*\b)

@@ -49,6 +49,7 @@ public class InstrumentedFile extends File
         super(path);
     }
 
+    // nosemgrep: java.no-fqn -- Cassandra File is already imported
     public InstrumentedFile(java.io.File file)
     {
         super(file);
@@ -107,6 +108,7 @@ public class InstrumentedFile extends File
     public String[] listNames(FilenameFilter filter) throws IOException
     {
         ioStep();
+        // nosemgrep: java.no-fqn -- Cassandra File is already imported
         java.io.File[] files = toPath().toFile().listFiles((dir, name) -> filter.accept(dir, name));
         if (files == null)
             return new String[0];

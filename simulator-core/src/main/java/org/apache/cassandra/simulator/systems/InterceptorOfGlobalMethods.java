@@ -18,12 +18,16 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.IntFunction;
@@ -58,8 +62,8 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
     ExecutorService newFixedThreadPool(int threads);
     ExecutorService newSingleThreadExecutor();
     ExecutorService newCachedThreadPool();
-    java.util.concurrent.ScheduledExecutorService newScheduledThreadPool(int threads);
-    java.util.concurrent.ScheduledExecutorService newSingleThreadScheduledExecutor();
+    ScheduledExecutorService newScheduledThreadPool(int threads);
+    ScheduledExecutorService newSingleThreadScheduledExecutor();
 
     /**
      * If this interceptor is debugging wait/wake/now sites, return one initialised with the current trace of the
@@ -98,7 +102,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
             Thread thread = Thread.currentThread();
             if (thread instanceof InterceptibleThread)
                 return ((InterceptibleThread) thread).interceptorOfGlobalMethods().newFixedThreadPool(threads);
-            return java.util.concurrent.Executors.newFixedThreadPool(threads);
+            return Executors.newFixedThreadPool(threads);
         }
 
         @Override
@@ -107,7 +111,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
             Thread thread = Thread.currentThread();
             if (thread instanceof InterceptibleThread)
                 return ((InterceptibleThread) thread).interceptorOfGlobalMethods().newSingleThreadExecutor();
-            return java.util.concurrent.Executors.newSingleThreadExecutor();
+            return Executors.newSingleThreadExecutor();
         }
 
         @Override
@@ -116,25 +120,25 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
             Thread thread = Thread.currentThread();
             if (thread instanceof InterceptibleThread)
                 return ((InterceptibleThread) thread).interceptorOfGlobalMethods().newCachedThreadPool();
-            return java.util.concurrent.Executors.newCachedThreadPool();
+            return Executors.newCachedThreadPool();
         }
 
         @Override
-        public java.util.concurrent.ScheduledExecutorService newScheduledThreadPool(int threads)
+        public ScheduledExecutorService newScheduledThreadPool(int threads)
         {
             Thread thread = Thread.currentThread();
             if (thread instanceof InterceptibleThread)
                 return ((InterceptibleThread) thread).interceptorOfGlobalMethods().newScheduledThreadPool(threads);
-            return java.util.concurrent.Executors.newScheduledThreadPool(threads);
+            return Executors.newScheduledThreadPool(threads);
         }
 
         @Override
-        public java.util.concurrent.ScheduledExecutorService newSingleThreadScheduledExecutor()
+        public ScheduledExecutorService newSingleThreadScheduledExecutor()
         {
             Thread thread = Thread.currentThread();
             if (thread instanceof InterceptibleThread)
                 return ((InterceptibleThread) thread).interceptorOfGlobalMethods().newSingleThreadScheduledExecutor();
-            return java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+            return Executors.newSingleThreadScheduledExecutor();
         }
 
         @Override
@@ -569,7 +573,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
 
             private Entry<K, V>[] table;
             private int size;
-            private final java.lang.ref.ReferenceQueue<K> queue = new java.lang.ref.ReferenceQueue<>();
+            private final ReferenceQueue<K> queue = new ReferenceQueue<>();
 
             @SuppressWarnings("unchecked")
             WeakIdentityHashMap()
@@ -577,13 +581,13 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
                 table = new Entry[DEFAULT_CAPACITY];
             }
 
-            private static class Entry<K, V> extends java.lang.ref.WeakReference<K>
+            private static class Entry<K, V> extends WeakReference<K>
             {
                 final int hash;
                 V value;
                 Entry<K, V> next;
 
-                Entry(K key, V value, java.lang.ref.ReferenceQueue<K> queue, int hash, Entry<K, V> next)
+                Entry(K key, V value, ReferenceQueue<K> queue, int hash, Entry<K, V> next)
                 {
                     super(key, queue);
                     this.hash = hash;

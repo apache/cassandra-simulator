@@ -18,6 +18,7 @@
 
 package org.apache.cassandra.simulator.utils;
 
+// nosemgrep: java.no-fqn -- java.io.Closeable conflicts with this interface
 public interface Closeable extends java.io.Closeable {
     void close();
 }

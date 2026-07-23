@@ -21,6 +21,8 @@ package org.apache.cassandra.simulator_test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.systems.InterceptedWait.InterceptedConditionWait;
@@ -80,8 +82,8 @@ public class SchedulerIntegrationTest
         /** Fallback non-simulated implementation used when not under simulation. */
         class SimpleGate implements Gate
         {
-            private final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
-            private final java.util.concurrent.locks.Condition cond = lock.newCondition();
+            private final ReentrantLock lock = new ReentrantLock();
+            private final Condition cond = lock.newCondition();
             private boolean opened = false;
 
             public void await() throws InterruptedException
@@ -267,12 +269,12 @@ public class SchedulerIntegrationTest
     {
         try (Simulator sim = new Simulator(42L, 1.0f))
         {
-            sim.intercept(java.util.concurrent.CountDownLatch.class, MyJdkCountDownLatch.class);
+            sim.intercept(CountDownLatch.class, MyJdkCountDownLatch.class);
 
             sim.simulate((SerializableRunnable) () -> {
                 ArrayList<String> log = new ArrayList<>();
                 // new CountDownLatch(1) is redirected to new MyJdkCountDownLatch(1)
-                var latch = new java.util.concurrent.CountDownLatch(1);
+                var latch = new CountDownLatch(1);
                 var done  = cdl(2);
 
                 new Thread(() -> {

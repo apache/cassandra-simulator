@@ -1,3 +1,32 @@
+def semgrepExecutable = providers.gradleProperty('semgrepExecutable')
+                                 .orElse(providers.environmentVariable('SEMGREP_EXECUTABLE'))
+                                 .orElse('semgrep')
+def semgrepConfig = layout.projectDirectory.file('.semgrep.yml')
+def semgrepIgnore = layout.projectDirectory.file('.semgrepignore')
+def semgrepSources = files(subprojects.collect { subproject ->
+    subproject.fileTree('src') {
+        include '**/*.java'
+    }
+})
+
+tasks.register('semgrepCheck', Exec) {
+    group = 'verification'
+    description = 'Runs the Semgrep source checks.'
+
+    inputs.file semgrepConfig
+    inputs.file semgrepIgnore
+    inputs.files semgrepSources
+
+    commandLine semgrepExecutable.get(),
+                'scan',
+                '--config', semgrepConfig.asFile,
+                '--error',
+                '--metrics=off',
+                '--disable-version-check',
+                '--quiet',
+                projectDir
+}
+
 subprojects {
     apply plugin: 'java'
 
@@ -16,5 +45,9 @@ subprojects {
     test {
         useJUnitPlatform()
         jvmArgs '--add-opens', 'java.base/java.lang=ALL-UNNAMED'
+    }
+
+    tasks.named('check') {
+        dependsOn rootProject.tasks.named('semgrepCheck')
     }
 }

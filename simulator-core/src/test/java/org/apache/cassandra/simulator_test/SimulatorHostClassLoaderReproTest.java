@@ -26,6 +26,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Arrays;
 
+import org.apache.cassandra.simulator.Simulator;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -71,7 +72,7 @@ public class SimulatorHostClassLoaderReproTest
     {
         public static void constructSimulator()
         {
-            new org.apache.cassandra.simulator.Simulator(42L).close();
+            new Simulator(42L).close();
         }
     }
 
