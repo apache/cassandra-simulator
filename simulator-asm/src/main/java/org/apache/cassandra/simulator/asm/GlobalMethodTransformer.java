@@ -25,6 +25,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 import static org.apache.cassandra.simulator.asm.Flag.GLOBAL_METHODS;
+import static org.apache.cassandra.simulator.asm.InterceptRules.*;
 import static org.apache.cassandra.simulator.asm.TransformationKind.GLOBAL_METHOD;
 import static org.apache.cassandra.simulator.asm.TransformationKind.THREAD_START;
 
@@ -63,7 +64,7 @@ class GlobalMethodTransformer extends MethodVisitor
 
     public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent)
     {
-        this(flags, transformer, api, methodName, parent, InterceptRules.none());
+        this(flags, transformer, api, methodName, parent, none());
     }
 
     public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent, InterceptRules customRules)
@@ -187,7 +188,7 @@ class GlobalMethodTransformer extends MethodVisitor
      */
     private boolean applyMethodRule(int opcode, String owner, String name, String descriptor, boolean isFirstMethodInsn)
     {
-        InterceptRuleBucket candidates = customRules.forSourceOwner(owner);
+        RuleOrRules candidates = customRules.forSourceOwner(owner);
         if (candidates == null)
             return false;
 
@@ -297,7 +298,7 @@ class GlobalMethodTransformer extends MethodVisitor
     @Override
     public void visitTypeInsn(int opcode, String type)
     {
-        InterceptRuleBucket candidates;
+        RuleOrRules candidates;
         if (opcode == Opcodes.NEW && (candidates = customRules.forSourceOwner(type)) != null)
         {
             for (int i = 0, size = candidates.size(); i < size; i++)
