@@ -49,8 +49,8 @@ class GlobalMethodTransformer extends MethodVisitor
     private final ClassTransformer transformer;
     private final String methodName;
     private final Set<InterceptRule> customRules;
-    /** Enables the bulk of redirects: Thread.start, Executors, UUID, Unsafe, Uninterruptibles,
-     *  TimeUnit.sleep, Future.get, @Intercept factory/constructor rules. */
+    /** Enables the bulk of built-in redirects: Thread.start, Executors, UUID, Unsafe,
+     *  Uninterruptibles, TimeUnit.sleep, and Future.get. */
     private boolean globalMethods;
     /** TimeUtils#timestampMicros -> SimulatedTime$Global.nextGlobalMonotonicMicros(). */
     private boolean globalClock;
@@ -113,7 +113,7 @@ class GlobalMethodTransformer extends MethodVisitor
             super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", name, descriptor, false);
         }
         // TimeUnit#sleep(long) [INVOKEVIRTUAL, ~globalMethods] -> InterceptorOfSystemMethods$Global.sleep(TimeUnit, long)
-        else if (owner.equals("java/util/concurrent/TimeUnit") && name.equals("sleep"))
+        else if ((lockSupport || deterministic) && owner.equals("java/util/concurrent/TimeUnit") && name.equals("sleep"))
         {
             transformer.witness(GLOBAL_METHOD);
             super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", "sleep", "(Ljava/util/concurrent/TimeUnit;J)V", false);
@@ -174,7 +174,7 @@ class GlobalMethodTransformer extends MethodVisitor
             else
                 super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
         }
-        else if (globalMethods && applyMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn))
+        else if (!customRules.isEmpty() && applyMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn))
         {
             // emitted by the matching rule
         }
@@ -284,7 +284,7 @@ class GlobalMethodTransformer extends MethodVisitor
     @Override
     public void visitTypeInsn(int opcode, String type)
     {
-        if (globalMethods)
+        if (!customRules.isEmpty() && opcode == Opcodes.NEW)
         {
             for (InterceptRule rule : customRules)
             {

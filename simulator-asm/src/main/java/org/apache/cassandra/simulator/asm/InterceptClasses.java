@@ -51,6 +51,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
     public static final int BYTECODE_VERSION = Opcodes.ASM9;
 
     // TODO (cleanup): use annotations
+    // TODO (alexp, cleanup): this should be redundant by now; we need to slowly migrate off to use global method transformer / new InterceptRule API
     private static final Pattern MONITORS = Pattern.compile( "org[/.]apache[/.]cassandra[/.]utils[/.]concurrent[/.].*" +
                                                             "|org[/.]apache[/.]cassandra[/.]concurrent[/.].*" +
                                                             "|org[/.]apache[/.]cassandra[/.]simulator[/.]test.*" +
@@ -264,7 +265,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
             flags.add(Flag.NEMESIS);
         }
 
-        if (flags.isEmpty() && hashcode == null)
+        if (flags.isEmpty() && hashcode == null && customRules.isEmpty())
         {
             cache.put(internalName, peerGroup.unmodified);
             return input;

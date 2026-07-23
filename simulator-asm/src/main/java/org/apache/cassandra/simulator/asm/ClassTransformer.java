@@ -212,7 +212,8 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
             visitEachRefType(descriptor, dependentTypes);
 
         EnumSet<Flag> flags = this.flags;
-        if (flags.isEmpty() || ((access & ACC_SYNTHETIC) != 0 && (name.endsWith("$unsync") || name.endsWith("$catch") || name.endsWith("$nemesis"))))
+        if ((flags.isEmpty() && customRules.isEmpty())
+            || ((access & ACC_SYNTHETIC) != 0 && (name.endsWith("$unsync") || name.endsWith("$catch") || name.endsWith("$nemesis"))))
         {
             MethodVisitor visitor = super.visitMethod(access, name, descriptor, signature, exceptions);
             if (dependentTypes != null && (access & (ACC_STATIC | ACC_SYNTHETIC)) != 0 && (name.equals("<clinit>") || name.startsWith("lambda$")))
@@ -253,7 +254,10 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
             visitor = new MonitorEnterExitParkTransformer(this, api, visitor, className, monitorDelayChance);
         if (isToString)
             visitor = deterministicToString(visitor);
-        if (flags.contains(GLOBAL_METHODS) || flags.contains(Flag.LOCK_SUPPORT) || flags.contains(Flag.DETERMINISTIC))
+        if (flags.contains(GLOBAL_METHODS)
+            || flags.contains(Flag.LOCK_SUPPORT)
+            || flags.contains(Flag.DETERMINISTIC)
+            || !customRules.isEmpty())
             visitor = new GlobalMethodTransformer(flags, this, api, name, visitor, customRules);
         if (flags.contains(NEMESIS))
             visitor = new NemesisTransformer(this, api, name, visitor, nemesis, nemesisFieldSelector);

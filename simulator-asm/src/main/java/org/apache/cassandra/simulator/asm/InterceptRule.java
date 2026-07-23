@@ -71,6 +71,11 @@ public abstract class InterceptRule
             this.descriptor = descriptor;
         }
 
+        public static FactoryMethod make(String fromClass, String methodName, String descriptor)
+        {
+            return new FactoryMethod(fromClass, methodName, descriptor);
+        }
+
         @Override
         public boolean match(int opcode, String owner, String name, String descriptor)
         {
