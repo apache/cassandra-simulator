@@ -18,13 +18,13 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Function;
 
 import org.apache.cassandra.simulator.systems.InterceptingExecutor.InterceptableScheduledFuture;
 import org.apache.cassandra.simulator.systems.SimulatedAction.Kind;
 import org.apache.cassandra.simulator.utils.Shared;
-import org.apache.cassandra.simulator.utils.concurrent.RunnableFuture;
 
 import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
 

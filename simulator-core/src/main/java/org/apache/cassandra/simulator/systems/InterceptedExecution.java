@@ -18,13 +18,13 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.util.concurrent.RunnableFuture;
 import java.util.function.Function;
 
 import com.google.common.base.Preconditions;
 
 import org.apache.cassandra.simulator.systems.NotifyThreadPaused.AwaitPaused;
 import org.apache.cassandra.simulator.utils.Shared;
-import org.apache.cassandra.simulator.utils.concurrent.RunnableFuture;
 import org.apache.cassandra.simulator.utils.UncheckedInterruptedException;
 
 import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;

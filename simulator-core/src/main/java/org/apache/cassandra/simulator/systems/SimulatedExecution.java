@@ -19,6 +19,7 @@
 package org.apache.cassandra.simulator.systems;
 
 import java.util.concurrent.Callable;
+import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,7 +34,6 @@ import org.apache.cassandra.simulator.systems.InterceptedExecution.InterceptedTh
 import org.apache.cassandra.simulator.systems.InterceptingExecutor.InterceptableScheduledFuture;
 import org.apache.cassandra.simulator.utils.concurrent.Condition;
 import org.apache.cassandra.simulator.utils.concurrent.NotScheduledFuture;
-import org.apache.cassandra.simulator.utils.concurrent.RunnableFuture;
 
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.SCHEDULED_DAEMON;
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.SCHEDULED_TASK;
@@ -97,7 +97,7 @@ public class SimulatedExecution implements InterceptorOfExecution
 
         public <T> ScheduledFuture<T> schedule(SimulatedAction.Kind kind, long delayNanos, long deadlineNanos, InterceptableScheduledFuture<T> task, InterceptingExecutor executor)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         public Thread start(SimulatedAction.Kind kind, Function<Runnable, InterceptibleThread> factory, Runnable run)

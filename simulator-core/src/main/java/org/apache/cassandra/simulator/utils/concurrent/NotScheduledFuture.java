@@ -19,15 +19,28 @@
 package org.apache.cassandra.simulator.utils.concurrent;
 
 import java.util.concurrent.Delayed;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
-public class NotScheduledFuture<T> implements ScheduledFuture<T>
+/**
+ * Sentinel returned when scheduling is intentionally disabled.
+ */
+public final class NotScheduledFuture<T> implements ScheduledFuture<T>
 {
+    private static final NotScheduledFuture<?> INSTANCE = new NotScheduledFuture<>();
+
+    private NotScheduledFuture()
+    {
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <T> NotScheduledFuture<T> instance()
+    {
+        return (NotScheduledFuture<T>) INSTANCE;
+    }
+
     public long getDelay(TimeUnit unit) { return 0; }
-    public int compareTo(Delayed o) { return 0; }
+    public int compareTo(Delayed other) { return 0; }
     public boolean cancel(boolean mayInterruptIfRunning) { return false; }
     public boolean isCancelled() { return false; }
     public boolean isDone() { return false; }

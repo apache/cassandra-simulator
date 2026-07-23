@@ -20,9 +20,9 @@ package org.apache.cassandra.simulator.systems;
 
 import java.io.Serializable;
 import java.util.concurrent.Callable;
+import java.util.concurrent.RunnableFuture;
 
 import org.apache.cassandra.simulator.utils.WithResources;
-import org.apache.cassandra.simulator.utils.concurrent.RunnableFuture;
 
 public interface TaskFactory
 {
@@ -71,9 +71,9 @@ public interface TaskFactory
             return withResources.isNoOp() ? toSubmit(callable) : newTask(withResources, callable);
         }
 
-        protected <T> RunnableFuture<T> newTask(Callable<T> call) { return new SyncFutureTask<>(call); }
-        protected <T> RunnableFuture<T> newTask(WithResources withResources, Callable<T> call) { return new SyncFutureTask<>(withResources, call); }
-        protected <T> RunnableFuture<T> newTask(WithResources withResources, Runnable run, T result) { return new SyncFutureTask<>(withResources, toCallable(run, result)); }
+        protected <T> RunnableFuture<T> newTask(Callable<T> call) { return new SimulatorFutureTask<>(call); }
+        protected <T> RunnableFuture<T> newTask(WithResources withResources, Callable<T> call) { return new SimulatorFutureTask<>(withResources, call); }
+        protected <T> RunnableFuture<T> newTask(WithResources withResources, Runnable run, T result) { return new SimulatorFutureTask<>(withResources, toCallable(run, result)); }
     }
 
     class LocalAware extends Standard

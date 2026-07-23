@@ -20,6 +20,7 @@ package org.apache.cassandra.simulator.systems;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -29,12 +30,17 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Delayed;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
 import org.apache.cassandra.simulator.OrderOn;
@@ -43,10 +49,8 @@ import org.apache.cassandra.simulator.systems.NotifyThreadPaused.AwaitPaused;
 import org.apache.cassandra.simulator.utils.Shared;
 import org.apache.cassandra.simulator.utils.WithResources;
 import org.apache.cassandra.simulator.utils.concurrent.Condition;
-import org.apache.cassandra.simulator.utils.concurrent.Future;
 import org.apache.cassandra.simulator.utils.concurrent.ImmediateFuture;
 import org.apache.cassandra.simulator.utils.concurrent.NotScheduledFuture;
-import org.apache.cassandra.simulator.utils.concurrent.RunnableFuture;
 import org.apache.cassandra.simulator.utils.UncheckedInterruptedException;
 
 import static java.util.Collections.newSetFromMap;
@@ -258,25 +262,25 @@ public interface InterceptingExecutor extends OrderOn
 
         // ExecutorService invokeAll/invokeAny - not supported
         @Override
-        public <T> List<java.util.concurrent.Future<T>> invokeAll(java.util.Collection<? extends Callable<T>> tasks) throws InterruptedException
+        public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks) throws InterruptedException
         {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public <T> List<java.util.concurrent.Future<T>> invokeAll(java.util.Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException
+        public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException
         {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public <T> T invokeAny(java.util.Collection<? extends Callable<T>> tasks) throws InterruptedException, java.util.concurrent.ExecutionException
+        public <T> T invokeAny(Collection<? extends Callable<T>> tasks) throws InterruptedException, ExecutionException
         {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public <T> T invokeAny(java.util.Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException, java.util.concurrent.ExecutionException, java.util.concurrent.TimeoutException
+        public <T> T invokeAny(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException
         {
             throw new UnsupportedOperationException();
         }
@@ -532,7 +536,7 @@ public interface InterceptingExecutor extends OrderOn
     @PerClassLoader
     abstract class AbstractSingleThreadedExecutorPlus extends AbstractInterceptingExecutor
     {
-        static class AtLeastOnce extends java.util.concurrent.atomic.AtomicBoolean implements AtLeastOnceTrigger, Runnable
+        static class AtLeastOnce extends AtomicBoolean implements AtLeastOnceTrigger, Runnable
         {
             private static final long serialVersionUID = 0L;
             protected final AbstractSingleThreadedExecutorPlus executor;
@@ -559,7 +563,18 @@ public interface InterceptingExecutor extends OrderOn
             public void sync()
             {
                 Future<?> done = executor.submit(() -> {});
-                done.awaitThrowUncheckedOnInterrupt();
+                try
+                {
+                    done.get();
+                }
+                catch (InterruptedException e)
+                {
+                    throw new UncheckedInterruptedException(e);
+                }
+                catch (ExecutionException e)
+                {
+                    throw new AssertionError(e.getCause());
+                }
             }
 
             public void run() { set(false); run.run(); }
@@ -724,7 +739,7 @@ public interface InterceptingExecutor extends OrderOn
     @PerClassLoader
     class InterceptingSequentialExecutor extends AbstractSingleThreadedExecutorPlus implements InterceptingExecutor, ScheduledExecutorService, OrderOn
     {
-        static class InterceptableScheduledFutureTask<T> extends SyncFutureTask<T> implements InterceptableScheduledFuture<T>
+        static class InterceptableScheduledFutureTask<T> extends SimulatorFutureTask<T> implements InterceptableScheduledFuture<T>
         {
             final long delayNanos;
             Runnable onCancel;
@@ -948,43 +963,43 @@ public interface InterceptingExecutor extends OrderOn
         }
 
         @Override
-        public <T> java.util.concurrent.Future<T> submit(Callable<T> task)
+        public <T> Future<T> submit(Callable<T> task)
         {
             return ImmediateFuture.cancelled();
         }
 
         @Override
-        public <T> java.util.concurrent.Future<T> submit(Runnable task, T result)
+        public <T> Future<T> submit(Runnable task, T result)
         {
             return ImmediateFuture.cancelled();
         }
 
         @Override
-        public java.util.concurrent.Future<?> submit(Runnable task)
+        public Future<?> submit(Runnable task)
         {
             return ImmediateFuture.cancelled();
         }
 
         @Override
-        public <T> List<java.util.concurrent.Future<T>> invokeAll(java.util.Collection<? extends Callable<T>> tasks) throws InterruptedException
+        public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks) throws InterruptedException
         {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public <T> List<java.util.concurrent.Future<T>> invokeAll(java.util.Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException
+        public <T> List<Future<T>> invokeAll(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException
         {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public <T> T invokeAny(java.util.Collection<? extends Callable<T>> tasks) throws InterruptedException, java.util.concurrent.ExecutionException
+        public <T> T invokeAny(Collection<? extends Callable<T>> tasks) throws InterruptedException, ExecutionException
         {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public <T> T invokeAny(java.util.Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException, java.util.concurrent.ExecutionException, java.util.concurrent.TimeoutException
+        public <T> T invokeAny(Collection<? extends Callable<T>> tasks, long timeout, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException
         {
             throw new UnsupportedOperationException();
         }
@@ -1018,46 +1033,46 @@ public interface InterceptingExecutor extends OrderOn
 
         public ScheduledFuture<?> scheduleSelfRecurring(Runnable run, long delay, TimeUnit units)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         public ScheduledFuture<?> scheduleAt(Runnable run, long deadline)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         public ScheduledFuture<?> scheduleTimeoutAt(Runnable run, long deadline)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         public ScheduledFuture<?> scheduleTimeoutWithDelay(Runnable run, long delay, TimeUnit units)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         @Override
         public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         @Override
         public <V> ScheduledFuture<V> schedule(Callable<V> callable, long delay, TimeUnit unit)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         @Override
         public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
 
         @Override
         public ScheduledFuture<?> scheduleWithFixedDelay(Runnable command, long initialDelay, long delay, TimeUnit unit)
         {
-            return new NotScheduledFuture<>();
+            return NotScheduledFuture.instance();
         }
     }
 }

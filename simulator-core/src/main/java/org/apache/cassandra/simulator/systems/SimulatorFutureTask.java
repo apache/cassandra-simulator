@@ -19,40 +19,28 @@
 package org.apache.cassandra.simulator.systems;
 
 import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
 
 import org.apache.cassandra.simulator.utils.Closeable;
 import org.apache.cassandra.simulator.utils.WithResources;
-import org.apache.cassandra.simulator.utils.concurrent.RunnableFuture;
-import org.apache.cassandra.simulator.utils.concurrent.SyncFuture;
 
-public class SyncFutureTask<T> extends SyncFuture<T> implements RunnableFuture<T>
+/**
+ * Adapts simulator resource scopes to a standard FutureTask.
+ */
+class SimulatorFutureTask<T> extends FutureTask<T>
 {
-    final Callable<T> call;
-
-    public SyncFutureTask(Callable<T> call) { this.call = call; }
-
-    public SyncFutureTask(WithResources withResources, Callable<T> call)
+    SimulatorFutureTask(Callable<T> callable)
     {
-        this.call = () -> {
-            try (Closeable close = withResources.get()) { return call.call(); }
-        };
+        super(callable);
     }
 
-    public void run()
+    SimulatorFutureTask(WithResources withResources, Callable<T> callable)
     {
-        try
-        {
-            if (!setUncancellable())
+        super(() -> {
+            try (Closeable close = withResources.get())
             {
-                if (isCancelled()) return;
-                else throw new IllegalStateException();
+                return callable.call();
             }
-            if (!trySuccess(call.call()))
-                throw new IllegalStateException();
-        }
-        catch (Throwable t)
-        {
-            tryFailure(t);
-        }
+        });
     }
 }
