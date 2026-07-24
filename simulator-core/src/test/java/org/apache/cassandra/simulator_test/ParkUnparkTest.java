@@ -33,6 +33,11 @@ import org.junit.jupiter.api.Test;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.context.Shared;
 
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.PARK_CAPTURED;
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.UNPARK_CAPTURED;
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.WAKEUP_FIRED;
+import static org.apache.cassandra.simulator.step.ObservableAction.matcher;
+import static org.apache.cassandra.simulator.step.ObservableAction.targetMatcher;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -136,16 +141,16 @@ public class ParkUnparkTest
             session.enableDebug();
             assertEquals(Set.of(), SharedState.events);
 
-            assertTrue(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
+            ObservableAction park = session.stepUntil(matcher("parker", PARK_CAPTURED)).orElseThrow();
             assertEquals(Set.of("parking"), SharedState.events, "park() was captured and the parker is suspended");
 
-            assertTrue(session.stepUntil(ObservableAction.Kind.UNPARK_CAPTURED).isPresent());
+            session.stepUntil(matcher("unparker", UNPARK_CAPTURED).and(targetMatcher(park))).orElseThrow();
             assertEquals(Set.of("parking"), SharedState.events, "unpark() was captured but its wakeup has not fired");
 
-            assertTrue(session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).isPresent());
+            session.stepUntil(targetMatcher(park, WAKEUP_FIRED)).orElseThrow();
             assertEquals(Set.of("parking", "unparked"), SharedState.events, "the scheduled wakeup resumed the parker");
 
-            assertFalse(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
+            session.runToEnd();
             assertFalse(session.hasNext());
         }
     }
@@ -183,15 +188,15 @@ public class ParkUnparkTest
         {
             session.enableDebug();
 
-            assertTrue(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
-            assertEquals(ObservableAction.Kind.PARK_CAPTURED, session.lastAction().orElseThrow().kind());
+            ObservableAction park = session.stepUntil(matcher("parker", PARK_CAPTURED)).orElseThrow();
+            assertEquals(PARK_CAPTURED, park.kind());
 
-            assertTrue(session.stepUntil(ObservableAction.Kind.UNPARK_CAPTURED).isPresent());
-            assertNotEquals(ObservableAction.Kind.WAKEUP_FIRED, session.lastAction().orElseThrow().kind(),
+            ObservableAction unpark = session.stepUntil(matcher("unparker", UNPARK_CAPTURED).and(targetMatcher(park))).orElseThrow();
+            assertNotEquals(WAKEUP_FIRED, unpark.kind(),
                             "capturing unpark should not collapse with wakeup delivery");
 
-            assertTrue(session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).isPresent());
-            assertFalse(session.stepUntil(ObservableAction.Kind.PARK_CAPTURED).isPresent());
+            session.stepUntil(targetMatcher(park, WAKEUP_FIRED)).orElseThrow();
+            session.runToEnd();
         }
     }
 

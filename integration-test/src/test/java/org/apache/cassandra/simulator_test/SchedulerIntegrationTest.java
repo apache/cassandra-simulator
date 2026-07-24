@@ -47,8 +47,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * <ol>
  *   <li>A brand-new user-defined interface annotated with {@code @Intercept} can be registered
  *       and produces genuine scheduling points inside the simulator.
- *   <li>The built-in JDK {@code CountDownLatch} registration can be replaced with a custom
- *       implementation via {@link Simulator#intercept(Class, Class)}.
+ *   <li>A JDK {@code CountDownLatch} can be explicitly replaced with a custom implementation
+ *       via {@link Simulator#intercept(Class, Class)}.
  *   <li>A Cassandra factory-method interface can be overridden with a custom implementation.
  *   <li>The validator throws {@link IllegalArgumentException} when a custom implementation
  *       does not override every {@code @Intercept}-annotated instance method.
@@ -144,9 +144,8 @@ public class SchedulerIntegrationTest
     }
 
     // ===========================================================================
-    // Custom JDK CountDownLatch replacement - overrides the built-in default so
-    // that the simulator uses MyJdkCountDownLatch instead of
-    // InterceptingCountDownLatch whenever simulation code calls new CountDownLatch(n).
+    // Custom JDK CountDownLatch replacement. JDK CountDownLatch uses instrumented
+    // AQS by default; this demonstrates opting into a specialized implementation.
     // ===========================================================================
 
     @PerClassLoader
@@ -259,13 +258,13 @@ public class SchedulerIntegrationTest
     }
 
     // ===========================================================================
-    // 2. JDK CountDownLatch override - replaces InterceptingCountDownLatch
-    //    with MyJdkCountDownLatch. The test verifies causal ordering to confirm
-    //    the custom class is functioning as a genuine scheduling point.
+    // 2. JDK CountDownLatch replacement - installs MyJdkCountDownLatch explicitly.
+    //    The test verifies causal ordering to confirm the custom class functions
+    //    as a genuine scheduling point.
     // ===========================================================================
 
     @Test
-    void jdkCDLOverride_replacesDefaultAndPreservesScheduling()
+    void jdkCDLReplacement_installsCustomImplementationAndPreservesScheduling()
     {
         try (Simulator sim = new Simulator(42L, 1.0f))
         {
@@ -276,6 +275,8 @@ public class SchedulerIntegrationTest
                 // new CountDownLatch(1) is redirected to new MyJdkCountDownLatch(1)
                 var latch = new CountDownLatch(1);
                 var done  = cdl(2);
+                if (!(latch instanceof MyJdkCountDownLatch))
+                    throw new AssertionError("custom CountDownLatch replacement was not installed: " + latch.getClass());
 
                 new Thread(() -> {
                     log.add("A-before-await");

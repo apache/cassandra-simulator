@@ -82,8 +82,8 @@ import org.junit.jupiter.api.Test;
  *   <li>{@link Object#wait()} -- via ASM to {@code InterceptorOfSystemMethods.Global.wait}</li>
  *   <li>{@link Object#notify()} -- via ASM to {@code InterceptorOfSystemMethods.Global.notify}</li>
  *   <li>{@link Object#notifyAll()} -- via ASM to {@code InterceptorOfSystemMethods.Global.notifyAll}</li>
- *   <li>JDK {@link java.util.concurrent.CountDownLatch} (constructor rewritten to
- *       {@link org.apache.cassandra.simulator.systems.InterceptingCountDownLatch})</li>
+ *   <li>JDK {@link java.util.concurrent.CountDownLatch} -- blocking controlled through
+ *       instrumented AQS {@code LockSupport.park/unpark} calls</li>
  *   <li>{@link LockSupport#park()} -- via ASM to {@code InterceptibleThread.park}</li>
  *   <li>{@link LockSupport#parkNanos(long)} -- same</li>
  *   <li>{@link Thread#sleep(long)} -- via ASM to {@code InterceptorOfSystemMethods.Global.sleep}</li>
@@ -100,7 +100,7 @@ public class InstrumentedPrimitivesTest
 {
     // ---- Helpers --------------------------------------------------------------
 
-    /** JDK CDL -- constructor is rewritten to InterceptingCountDownLatch by default. */
+    /** JDK CDL -- its AQS park/unpark path is controlled by the simulator agent. */
     private static CountDownLatch cdl(int n)
     {
         return new CountDownLatch(n);
@@ -290,9 +290,9 @@ public class InstrumentedPrimitivesTest
     }
 
     // ===========================================================================
-    // 5. JDK CountDownLatch  (NEW + <init> rewritten to InterceptingCountDownLatch)
-    //    The JDK type is transparently replaced with a simulator-controlled subclass.
-    //    No sim.intercept() call needed -- default Constructor rule fires automatically.
+    // 5. JDK CountDownLatch
+    //    The JDK implementation is retained. Its AQS blocking path reaches the
+    //    agent-instrumented LockSupport.park/unpark calls.
     // ===========================================================================
 
     @Test

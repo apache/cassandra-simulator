@@ -151,13 +151,17 @@ package matches the `GLOBAL_METHODS` or `MONITORS` patterns:
 |---|---|
 | `new Thread(...).start()` | `InterceptorOfGlobalMethods$Global.startThread()` — scheduled as a simulator action |
 
-### JDK synchronizers (constructor redirect)
+### JDK synchronizers and constructor redirects
 
-Constructors are rewritten at call sites so the simulator's subclass is instantiated instead:
+JDK synchronizers built on `AbstractQueuedSynchronizer`, including `CountDownLatch`, retain their
+JDK implementations. The agent instruments AQS calls to `LockSupport.park/unpark`, bringing their
+blocking and wakeup behavior under scheduler control. A caller can opt into a specialized latch
+with `sim.intercept(CountDownLatch.class, Replacement.class)`.
+
+The remaining default constructor redirects are:
 
 | Original | Simulator replacement |
 |---|---|
-| `new CountDownLatch(n)` | `InterceptingCountDownLatch` |
 | `new ConcurrentHashMap(...)` | `InterceptibleConcurrentHashMap` (deterministic hash codes) |
 | `new IdentityHashMap(...)` | `InterceptedIdentityHashMap` (deterministic hash codes) |
 

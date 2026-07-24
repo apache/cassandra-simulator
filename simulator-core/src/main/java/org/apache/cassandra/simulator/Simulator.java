@@ -217,8 +217,6 @@ public class Simulator implements AutoCloseable
 
         // TODO: there are quite a few JDK primitives that are still not instrumented
         // Default JDK primitive redirects; can be overridden or supplemented by intercept() calls.
-        customRules.add(new InterceptRule.Constructor("java/util/concurrent/CountDownLatch",
-                                                      "org/apache/cassandra/simulator/systems/InterceptingCountDownLatch"));
         customRules.add(new InterceptRule.Constructor("java/util/IdentityHashMap",
                                                       "org/apache/cassandra/simulator/systems/InterceptedIdentityHashMap"));
         customRules.add(new InterceptRule.Constructor("java/util/concurrent/ConcurrentHashMap",
@@ -484,7 +482,7 @@ public class Simulator implements AutoCloseable
      * <p>Inside the bodies, standard Java concurrency primitives are transparently
      * intercepted by the ASM transformer:
      * <ul>
-     *   <li>{@code new CountDownLatch(n)} -> simulator-controlled latch</li>
+     *   <li>{@code CountDownLatch.await/countDown} -> scheduler-controlled through instrumented AQS</li>
      *   <li>{@code thread.start()} -> scheduler-controlled thread start</li>
      *   <li>{@code synchronized} blocks -> simulator-controlled monitor acquire/release</li>
      *   <li>{@code LockSupport.park/unpark} -> scheduler-controlled park/unpark</li>
@@ -607,17 +605,17 @@ public class Simulator implements AutoCloseable
         }
 
         @Override
-        public boolean stepUntil(Predicate<ObservableAction> predicate)
+        public Optional<ObservableAction> stepUntil(Predicate<ObservableAction> predicate)
         {
             while (step())
             {
                 for (ObservableAction action : drainObservedActions())
                 {
                     if (predicate.test(action))
-                        return true;
+                        return Optional.of(action);
                 }
             }
-            return false;
+            return Optional.empty();
         }
 
         @Override

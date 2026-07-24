@@ -19,6 +19,8 @@
 package org.apache.cassandra.simulator.step;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
@@ -50,6 +52,28 @@ public interface ObservableAction
         PRE_IO_CAPTURED,
         TIMEOUT_FIRED,
         CUSTOM
+    }
+
+    /** Match actions of the supplied kind emitted by a thread whose name contains the fragment. */
+    static Predicate<ObservableAction> matcher(String threadNameFragment, Kind kind)
+    {
+        Objects.requireNonNull(threadNameFragment, "threadNameFragment");
+        Objects.requireNonNull(kind, "kind");
+        return action -> action.kind() == kind && action.threadName().contains(threadNameFragment);
+    }
+
+    /** Match actions targeting the thread that emitted the supplied action. */
+    static Predicate<ObservableAction> targetMatcher(ObservableAction targetThread)
+    {
+        long targetThreadId = Objects.requireNonNull(targetThread, "targetThread").threadId();
+        return action -> action.targetThreadId() != null && action.targetThreadId() == targetThreadId;
+    }
+
+    /** Match actions of the supplied kind targeting the thread that emitted the supplied action. */
+    static Predicate<ObservableAction> targetMatcher(ObservableAction targetThread, Kind kind)
+    {
+        Objects.requireNonNull(kind, "kind");
+        return targetMatcher(targetThread).and(action -> action.kind() == kind);
     }
 
     /** Sequence number within the session, starting at zero. */

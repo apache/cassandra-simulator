@@ -63,9 +63,9 @@ public interface Session extends AutoCloseable {
      * Step until a captured action matches the supplied predicate.
      * Debug capture must be enabled before calling this method.
      *
-     * @return true on a match, or false if the schedule was exhausted first
+     * @return the matched action, or empty if the schedule was exhausted first
      */
-    boolean stepUntil(Predicate<ObservableAction> predicate);
+    Optional<ObservableAction> stepUntil(Predicate<ObservableAction> predicate);
 
     /**
      * Step until an action of the supplied kind is captured.
@@ -75,27 +75,13 @@ public interface Session extends AutoCloseable {
      */
     default Optional<ObservableAction> stepUntil(ObservableAction.Kind kind)
     {
-        ObservableAction[] matched = new ObservableAction[1];
-        boolean found = stepUntil(action -> {
-            if (action.kind() != kind)
-                return false;
-            matched[0] = action;
-            return true;
-        });
-        return found ? Optional.of(matched[0]) : Optional.empty();
+        return stepUntil(action -> action.kind() == kind);
     }
 
     /** Step until a custom action with the supplied stable name is captured. */
     default Optional<ObservableAction> stepUntil(String name)
     {
-        ObservableAction[] matched = new ObservableAction[1];
-        boolean found = stepUntil(action -> {
-            if (action.kind() != ObservableAction.Kind.CUSTOM || !name.equals(action.name()))
-                return false;
-            matched[0] = action;
-            return true;
-        });
-        return found ? Optional.of(matched[0]) : Optional.empty();
+        return stepUntil(action -> action.kind() == ObservableAction.Kind.CUSTOM && name.equals(action.name()));
     }
 
     /**

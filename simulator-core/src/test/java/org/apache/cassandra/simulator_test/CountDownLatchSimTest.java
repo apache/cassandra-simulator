@@ -20,60 +20,134 @@ package org.apache.cassandra.simulator_test;
 
 import java.util.concurrent.CountDownLatch;
 
-import org.apache.cassandra.simulator.Simulator;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.step.ObservableAction;
+import org.apache.cassandra.simulator.step.Session;
+import org.apache.cassandra.simulator.systems.InterceptingCountDownLatch;
 
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.LATCH_AWAIT_CAPTURED;
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.LATCH_COUNTDOWN_CAPTURED;
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.PARK_CAPTURED;
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.UNPARK_CAPTURED;
+import static org.apache.cassandra.simulator.step.ObservableAction.Kind.WAKEUP_FIRED;
+import static org.apache.cassandra.simulator.step.ObservableAction.matcher;
+import static org.apache.cassandra.simulator.step.ObservableAction.targetMatcher;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies that JDK {@link CountDownLatch} is instrumented.
+ * Verifies both supported JDK {@link CountDownLatch} paths: explicit constructor
+ * replacement and the unmodified JDK implementation running through instrumented AQS.
  */
 public class CountDownLatchSimTest
 {
     @Test
-    void countDownLatchWakesWaiter()
+    void countDownLatchCanBeExplicitlyReplaced()
     {
-        int steps = Simulator.simulate(42L, (SerializableRunnable) () -> {
-            CountDownLatch latch = new CountDownLatch(1);
-            CountDownLatch done  = new CountDownLatch(1);
-            boolean[] waiterRan  = { false };
+        try (Simulator sim = new Simulator(42L))
+        {
+            sim.intercept(CountDownLatch.class, InterceptingCountDownLatch.class);
+            try (Session session = sim.byStep((SerializableRunnable) () -> {
+                CountDownLatch latch = new CountDownLatch(1);
+                CountDownLatch done = new CountDownLatch(1);
+                boolean[] waiterRan = { false };
 
-            new Thread(() -> {
-                try { latch.await(); }
-                catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-                waiterRan[0] = true;
-                done.countDown();
-            }, "waiter").start();
+                assertTrue(latch instanceof InterceptingCountDownLatch,
+                           "the explicit constructor rule should install the requested replacement");
 
-            new Thread(latch::countDown, "decrementer").start();
+                new Thread(() -> {
+                    try
+                    {
+                        latch.await();
+                    }
+                    catch (InterruptedException e)
+                    {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    waiterRan[0] = true;
+                    done.countDown();
+                }, "waiter").start();
 
-            try { done.await(); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                new Thread(latch::countDown, "decrementer").start();
 
-            assertTrue(waiterRan[0], "waiter should have been woken by countDown() and completed");
-        });
-        // The step count is deterministic because buildSchedule() uses RunnableActionScheduler.Sequential,
-        // so actions are dequeued FIFO: waiter.start() is called before decrementer.start(), so the
-        // waiter always parks on the latch before the decrementer runs. With a random scheduler the
-        // decrementer could run first, the latch would already be 0 when the waiter called await(),
-        // and the whole thing would complete in 4 steps instead of 5.
-        Assertions.assertEquals(5, steps);
-        // Execution contains exactly 5 steps:
-        // * main thread starts and parks on done.await()
-        //    - [t]Thread[thread-0]
-        //    (its consequences: invoke waiter thread, invoke decrementer thread;
-        //     the thread itself suspends on done.await() — UNBOUNDED_WAIT adds no scheduled action,
-        //     so main will be woken later by a direct interceptWakeup from done.countDown())
-        // * waiter thread starts and parks on latch.await()
-        //    - [t]Invoke Thread[waiter,5,sim-896126964341291] with Thread[sim-896126964341291_waiter:1,5,sim-896126964341291]
-        // * decrementer thread starts, calls latch.countDown() (signals waiter), and exits
-        //    - [t]Invoke Thread[decrementer,5,sim-896126964341291] with Thread[sim-896126964341291_decrementer:1,5,sim-896126964341291]
-        // * waiter resumes, sets waiterRan, calls done.countDown() (signals main), and exits
-        //    - [tw]Wakeup Thread[sim-896126964341291_waiter:1,5,sim-896126964341291] parkedAt[org.apache.cassandra.simulator_test.CountDownLatchSimTest.lambda$countDownLatchWakesWaiter$0(CountDownLatchSimTest.java:45)]
-        // * main thread resumes and asserts
-        //    - [tw]Wakeup Thread[sim-896126964341291_thread-0:1,5,sim-896126964341291] parkedAt[org.apache.cassandra.simulator_test.CountDownLatchSimTest.lambda$countDownLatchWakesWaiter$1f753cc0$1(CountDownLatchSimTest.java:53)]
+                try
+                {
+                    done.await();
+                }
+                catch (InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+                }
+
+                assertTrue(waiterRan[0], "the replacement should wake the waiter");
+            }).enableDebug())
+            {
+                ObservableAction await = session.stepUntil(matcher("waiter", LATCH_AWAIT_CAPTURED))
+                                                .orElseThrow(() -> new AssertionError("the replacement should expose its await operation"));
+                assertEquals("1", await.detail());
+
+                ObservableAction countDown = session.stepUntil(matcher("decrementer", LATCH_COUNTDOWN_CAPTURED))
+                                                    .orElseThrow(() -> new AssertionError("the replacement should expose its countDown operation"));
+                assertEquals("1", countDown.detail());
+                assertTrue(await.sequence() < countDown.sequence());
+
+                session.runToEnd();
+            }
+        }
+    }
+
+    @Test
+    void jdkCountDownLatchBlocksThroughInstrumentedAqs()
+    {
+        SharedTestState.reset();
+        try (Simulator sim = new Simulator(42L);
+             Session session = sim.byStep((SerializableRunnable) () -> {
+                 CountDownLatch latch = new CountDownLatch(1);
+                 if (latch.getClass() != CountDownLatch.class)
+                     throw new AssertionError("JDK CountDownLatch was unexpectedly replaced by " + latch.getClass());
+
+                 new Thread(() -> {
+                     try
+                     {
+                         latch.await();
+                     }
+                     catch (InterruptedException e)
+                     {
+                         Thread.currentThread().interrupt();
+                         return;
+                     }
+                     SharedTestState.threadRan.incrementAndGet();
+                 }, "jdk-cdl-waiter").start();
+
+                 new Thread(latch::countDown, "jdk-cdl-decrementer").start();
+             }).enableDebug())
+        {
+            ObservableAction park = session.stepUntil(matcher("jdk-cdl-waiter", PARK_CAPTURED))
+                                           .orElseThrow(() -> new AssertionError("CountDownLatch.await() should park in AQS"));
+            assertTrue(park.stackTrace().stream()
+                           .anyMatch(frame -> frame.getClassName().equals("java.util.concurrent.locks.AbstractQueuedSynchronizer")),
+                       "the intercepted park should originate in AQS");
+            assertEquals(0, SharedTestState.threadRan.get(), "the waiter must remain suspended");
+
+            ObservableAction unpark = session.stepUntil(matcher("jdk-cdl-decrementer", UNPARK_CAPTURED))
+                                             .orElseThrow(() -> new AssertionError("CountDownLatch.countDown() should unpark through AQS"));
+            assertTrue(unpark.stackTrace().stream()
+                               .anyMatch(frame -> frame.getClassName().equals("java.util.concurrent.locks.AbstractQueuedSynchronizer")),
+                       "the intercepted unpark should originate in AQS");
+            assertTrue(park.sequence() < unpark.sequence());
+            assertEquals(0, SharedTestState.threadRan.get(), "the wakeup has not run yet");
+
+            ObservableAction wakeup = session.stepUntil(targetMatcher(park, WAKEUP_FIRED)).orElseThrow();
+            assertEquals(Long.valueOf(park.threadId()), wakeup.targetThreadId());
+            assertTrue(unpark.sequence() < wakeup.sequence());
+
+            session.runToEnd();
+            assertEquals(1, SharedTestState.threadRan.get(), "the waiter should resume after countDown()");
+        }
     }
 }
