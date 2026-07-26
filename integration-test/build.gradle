@@ -1,7 +1,6 @@
 def asmJarTask = project(':simulator-asm').tasks.named('jar')
-def simulatorIoJarTask = project(':simulator-io').tasks.named('jar')
 
-task bootstrapJar(type: Jar, dependsOn: [compileJava, simulatorIoJarTask]) {
+task bootstrapJar(type: Jar, dependsOn: [compileJava]) {
     archiveFileName = 'integration-test-bootstrap.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.main.output
@@ -22,7 +21,6 @@ test {
 dependencies {
     implementation project(':simulator-context')
     implementation project(':simulator-core')
-    implementation project(':simulator-io')
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'

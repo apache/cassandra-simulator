@@ -38,6 +38,29 @@ public class InterceptAsClassTransformer extends InterceptClasses implements ICl
         super(monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, customRules);
     }
 
+    public InterceptAsClassTransformer(DeterministicChanceSupplier monitorDelayChance,
+                                       DeterministicChanceSupplier nemesisChance,
+                                       NemesisFieldKind.Selector nemesisFieldSelector,
+                                       ClassLoader prewarmClassLoader,
+                                       Predicate<String> prewarm,
+                                       BuiltInMethodRules builtInRules,
+                                       Set<InterceptRule> customRules)
+    {
+        super(monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, builtInRules, customRules);
+    }
+
+    public InterceptAsClassTransformer(DeterministicChanceSupplier monitorDelayChance,
+                                       DeterministicChanceSupplier nemesisChance,
+                                       NemesisFieldKind.Selector nemesisFieldSelector,
+                                       ClassLoader prewarmClassLoader,
+                                       Predicate<String> prewarm,
+                                       ClassTransformationPolicy classTransformationPolicy,
+                                       BuiltInMethodRules builtInRules,
+                                       Set<InterceptRule> customRules)
+    {
+        super(monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, classTransformationPolicy, builtInRules, customRules);
+    }
+
     public InterceptAsClassTransformer(int api, DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm)
     {
         super(api, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, Collections.emptySet());

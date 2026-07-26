@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,6 +39,7 @@ import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.apache.cassandra.simulator.asm.ClassTransformationPolicy;
 import org.apache.cassandra.simulator.asm.InterceptAsClassTransformer;
 import org.apache.cassandra.simulator.asm.InterceptRule;
 import org.apache.cassandra.simulator.context.ClassLoadingPolicy;
@@ -79,7 +81,7 @@ import static org.apache.cassandra.simulator.InterceptHelper.methodDescriptor;
  *
  * <p>Typical usage:
  * <pre>
- *   try (Simulator sim = new Simulator(42L)) {
+ *   try (Simulator sim = new Simulator(42L, "org/example/application/")) {
  *       sim.simulate((SerializableRunnable) () -&gt; {
  *           // natural Java concurrency - all intercepted by ASM
  *           CountDownLatch latch = new CountDownLatch(1);
@@ -107,6 +109,7 @@ public class Simulator implements AutoCloseable
     private final Debug debug;
     private final ClassLoader classLoader;
     private final ThreadGroup threadGroup;
+    private final String classTransformationPrefix;
     private final AtomicReference<Throwable> firstUncaught = new AtomicReference<>();
     private final float monitorDelayChance;
     private final Set<InterceptRule> customRules = new LinkedHashSet<>();
@@ -132,45 +135,50 @@ public class Simulator implements AutoCloseable
     }
 
     /**
-     * Create a simulator with the given seed and no monitor delay (equivalent to
-     * {@code new Simulator(seed, 0f)}).
+     * Create a simulator with the given seed, class transformation prefix, and no monitor delay
+     * (equivalent to {@code new Simulator(seed, 0f, classTransformationPrefix)}).
      */
-    public Simulator(long seed)
+    public Simulator(long seed, String classTransformationPrefix)
     {
-        this(seed, 0f, true);
+        this(seed, 0f, true, classTransformationPrefix);
     }
 
     /**
      * Create a simulator with the given seed and monitor delay chance.
      *
-     * @param seed                deterministic seed for the random source
-     * @param monitorDelayChance  probability (0.0-1.0) of injecting a scheduling-point delay
-     *                            before each {@code synchronized} block entry.  Use {@code 1.0f}
-     *                            to maximise interleaving exploration; {@code 0f} to disable.
+     * @param seed                       deterministic seed for the random source
+     * @param monitorDelayChance         probability (0.0-1.0) of injecting a scheduling-point delay
+     *                                   before each {@code synchronized} block entry. Use {@code 1.0f}
+     *                                   to maximise interleaving exploration; {@code 0f} to disable.
+     * @param classTransformationPrefix  internal-name prefix of classes to transform
      */
-    public Simulator(long seed, float monitorDelayChance)
+    public Simulator(long seed, float monitorDelayChance, String classTransformationPrefix)
     {
-        this(seed, monitorDelayChance, true);
+        this(seed, monitorDelayChance, true, classTransformationPrefix);
     }
 
     /**
      * Create a simulator with the given seed, monitor delay chance, and optional park-site capture.
      *
-     * @param seed                deterministic seed for the random source
-     * @param monitorDelayChance  probability (0.0-1.0) of injecting a scheduling-point delay
-     *                            before each {@code synchronized} block entry
-     * @param captureParks        when {@code true}, the JVM stack trace is captured at every
-     *                            simulated park/wait call-site and included in thread name output
-     *                            for debugging and introspection
+     * @param seed                       deterministic seed for the random source
+     * @param monitorDelayChance         probability (0.0-1.0) of injecting a scheduling-point delay
+     *                                   before each {@code synchronized} block entry
+     * @param captureParks               when {@code true}, the JVM stack trace is captured at every
+     *                                   simulated park/wait call-site and included in thread name output
+     *                                   for debugging and introspection
+     * @param classTransformationPrefix  internal-name prefix of classes to transform
      */
-    public Simulator(long seed, float monitorDelayChance, boolean captureParks)
+    public Simulator(long seed, float monitorDelayChance, boolean captureParks, String classTransformationPrefix)
     {
         this.monitorDelayChance = monitorDelayChance;
+        this.classTransformationPrefix = Objects.requireNonNull(classTransformationPrefix, "classTransformationPrefix");
         ClassLoader cl = getClass().getClassLoader();
         ClassLoader systemClassLoader = ClassLoader.getSystemClassLoader();
         if (cl != null && cl != systemClassLoader)
             throw new IllegalStateException("Simulator must be loaded by the system classloader; found " + cl);
         this.classLoader = cl != null ? cl : systemClassLoader;
+
+        SimulatorInterceptRules.installAgentRules();
 
         RandomSource.Default rnd = new RandomSource.Default();
         rnd.reset(seed);
@@ -512,9 +520,9 @@ public class Simulator implements AutoCloseable
      * Convenience: create a simulator with the given seed and monitor-delay chance, run bodies,
      * and close — no boilerplate required.
      */
-    public static int simulate(long seed, float monitorDelayChance, IIsolatedExecutor.SerializableRunnable... bodies)
+    public static int simulate(long seed, float monitorDelayChance, String classTransformationPrefix, IIsolatedExecutor.SerializableRunnable... bodies)
     {
-        try (Simulator sim = new Simulator(seed, monitorDelayChance))
+        try (Simulator sim = new Simulator(seed, monitorDelayChance, classTransformationPrefix))
         {
             return sim.simulate(bodies);
         }
@@ -531,10 +539,10 @@ public class Simulator implements AutoCloseable
         return 0;
     }
 
-    /** Convenience: same as {@link #simulate(long, float, IIsolatedExecutor.SerializableRunnable...)} with no monitor delay. */
-    public static int simulate(long seed, IIsolatedExecutor.SerializableRunnable body)
+    /** Convenience: same as {@link #simulate(long, float, String, IIsolatedExecutor.SerializableRunnable...)} with no monitor delay. */
+    public static int simulate(long seed, String classTransformationPrefix, IIsolatedExecutor.SerializableRunnable body)
     {
-        return simulate(seed, 0f, body);
+        return simulate(seed, 0f, classTransformationPrefix, body);
     }
 
     // -- Step-by-step API ------------------------------------------------------
@@ -734,6 +742,8 @@ public class Simulator implements AutoCloseable
             (className, fieldName) -> null,
             ClassLoader.getSystemClassLoader(),
             name -> false,
+            new ClassTransformationPolicy.Default(classTransformationPrefix),
+            SimulatorInterceptRules.RULES,
             Collections.unmodifiableSet(new LinkedHashSet<>(customRules))
         );
 

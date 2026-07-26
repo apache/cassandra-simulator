@@ -17,6 +17,23 @@ tasks.register('semgrepCheck', Exec) {
     inputs.file semgrepIgnore
     inputs.files semgrepSources
 
+    onlyIf {
+        def executable = semgrepExecutable.get()
+        def executablePath = new File(executable)
+        def hasPath = executablePath.isAbsolute() || executable.contains('/') || executable.contains('\\')
+        def available = hasPath
+                        ? executablePath.isFile() && executablePath.canExecute()
+                        : System.getenv('PATH')?.split(File.pathSeparator)?.any {
+                            def candidate = new File(it, executable)
+                            candidate.isFile() && candidate.canExecute()
+                        }
+
+        if (!available)
+            logger.lifecycle("Skipping semgrepCheck: '${executable}' is not available.")
+
+        return available
+    }
+
     commandLine semgrepExecutable.get(),
                 'scan',
                 '--config', semgrepConfig.asFile,

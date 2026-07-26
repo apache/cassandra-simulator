@@ -38,7 +38,7 @@ public class InterceptRuleMethodCallOutsideConfiguredPackagesTest
     @Test
     void redirectsCallSiteOutsideConfiguredPackages()
     {
-        try (Simulator simulator = new Simulator(42L))
+        try (Simulator simulator = new Simulator(42L, "com/example/"))
         {
             simulator.interceptMethods(Source.class, Redirects.class);
             simulator.simulate((SerializableRunnable) () ->

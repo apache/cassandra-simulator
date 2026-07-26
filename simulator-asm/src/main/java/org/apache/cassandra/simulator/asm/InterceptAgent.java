@@ -71,6 +71,11 @@ import static org.objectweb.asm.Opcodes.RETURN;
  */
 public class InterceptAgent
 {
+    private static final Pattern RELOAD_PATTERN = Pattern.compile("java\\.(lang\\.Enum|util\\.concurrent\\.(locks\\..*|ConcurrentHashMap)|util\\.(concurrent\\.ThreadLocal)?Random|lang\\.Object)");
+
+    private static volatile Instrumentation instrumentation;
+    private static volatile BuiltInMethodRules installedRules = BuiltInMethodRules.none();
+
     public static void premain(final String agentArgs, final Instrumentation instrumentation) throws UnmodifiableClassException, ClassNotFoundException, IOException
     {
         setup(agentArgs, instrumentation);
@@ -83,6 +88,7 @@ public class InterceptAgent
 
     private static void setup(final String agentArgs, final Instrumentation instrumentation) throws UnmodifiableClassException, ClassNotFoundException, IOException
     {
+        InterceptAgent.instrumentation = instrumentation;
         instrumentation.addTransformer(new ClassFileTransformer()
         {
             @Override
@@ -126,11 +132,39 @@ public class InterceptAgent
             }
         });
 
-        Pattern reloadPattern = Pattern.compile("java\\.(lang\\.Enum|util\\.concurrent\\.(locks\\..*|ConcurrentHashMap)|util\\.(concurrent\\.ThreadLocal)?Random|lang\\.Object)");
+        redefineLoadedClasses(instrumentation);
+    }
+
+    /**
+     * Installs core-owned interception rules and reapplies them to already-loaded JDK classes.
+     */
+    public static synchronized void install(BuiltInMethodRules rules)
+    {
+        rules = Objects.requireNonNull(rules, "rules");
+        if (installedRules == rules)
+            return;
+
+        installedRules = rules;
+        Instrumentation current = instrumentation;
+        if (current == null)
+            return;
+
+        try
+        {
+            redefineLoadedClasses(current);
+        }
+        catch (UnmodifiableClassException | ClassNotFoundException | IOException e)
+        {
+            throw new IllegalStateException("Unable to install simulator interception rules", e);
+        }
+    }
+
+    private static void redefineLoadedClasses(Instrumentation instrumentation) throws IOException, UnmodifiableClassException, ClassNotFoundException
+    {
         List<ClassDefinition> redefine = new ArrayList<>();
         for (Class<?> loadedClass : instrumentation.getAllLoadedClasses())
         {
-            if (reloadPattern.matcher(loadedClass.getName()).matches())
+            if (RELOAD_PATTERN.matcher(loadedClass.getName()).matches())
                 redefine.add(new ClassDefinition(loadedClass, readDefinition(loadedClass)));
         }
         if (!redefine.isEmpty())
@@ -425,7 +459,7 @@ public class InterceptAgent
 
     private static byte[] transform(String className, byte[] bytes, Flag flag, Flag ... flags)
     {
-        ClassTransformer transformer = new ClassTransformer(BYTECODE_VERSION, className, EnumSet.of(flag, flags), null);
+        ClassTransformer transformer = new ClassTransformer(BYTECODE_VERSION, className, EnumSet.of(flag, flags), installedRules, null);
         transformer.readAndTransform(bytes);
         if (!transformer.isTransformed())
             return null;
@@ -435,7 +469,7 @@ public class InterceptAgent
     private static byte[] transform(String className, byte[] bytes, BiFunction<Integer, ClassVisitor, ClassVisitor> constructor, Flag flag, Flag ... flags)
     {
         ClassReader in = new ClassReader(bytes);
-        ClassTransformer transformer = new ClassTransformer(BYTECODE_VERSION, className, EnumSet.of(flag, flags), null);
+        ClassTransformer transformer = new ClassTransformer(BYTECODE_VERSION, className, EnumSet.of(flag, flags), installedRules, null);
         ClassVisitor extraTransformer = constructor.apply(BYTECODE_VERSION, transformer);
         in.accept(extraTransformer, 0);
         return transformer.toBytes();

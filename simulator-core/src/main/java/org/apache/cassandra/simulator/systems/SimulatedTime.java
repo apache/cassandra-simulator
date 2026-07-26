@@ -206,6 +206,11 @@ public class SimulatedTime
         @SuppressWarnings("unused") // used by simulator for schema changes
         public static long nextGlobalMonotonicMicros()
         {
+            return timestampMicros();
+        }
+
+        public static long timestampMicros()
+        {
             return current.nextGlobalMonotonicMicros();
         }
 

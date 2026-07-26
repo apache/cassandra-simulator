@@ -711,6 +711,7 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
             {
                 // TODO (feature): hold a stack of threads already paused by the nemesis, and, if one of the threads
                 //        is entering the monitor, put the contents of this stack into `waitingOn` for this monitor.
+                thread.observe(ObservableAction.Kind.NEMESIS_CAPTURED);
                 InterceptedConditionWait signal = new InterceptedConditionWait(NEMESIS, 0L, thread, captureWaitSite(thread), null);
                 thread.interceptWait(signal);
 

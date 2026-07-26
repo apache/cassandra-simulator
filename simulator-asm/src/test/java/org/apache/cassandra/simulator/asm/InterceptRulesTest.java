@@ -37,7 +37,7 @@ class InterceptRulesTest
         InterceptRule rule = new InterceptRule.Constructor("example/Source", "example/Replacement");
         InterceptRules rules = InterceptRules.index(new LinkedHashSet<>(List.of(rule)));
 
-        InterceptRuleBucket bucket = rules.forSourceOwner("example/Source");
+        InterceptRules.RuleOrRules bucket = rules.forSourceOwner("example/Source");
         assertSame(rule, bucket);
         assertEquals(List.of(rule), copyOf(bucket));
         assertNull(rules.forSourceOwner("example/Other"));
@@ -51,12 +51,12 @@ class InterceptRulesTest
         InterceptRule third = new InterceptRule.StaticMethodCall("example/Factory", "reset", "()V", "example/Redirect");
         InterceptRules rules = InterceptRules.index(new LinkedHashSet<>(List.of(first, second, third)));
 
-        InterceptRuleBucket bucket = rules.forSourceOwner("example/Factory");
-        assertTrue(bucket instanceof InterceptRuleArray);
+        InterceptRules.RuleOrRules bucket = rules.forSourceOwner("example/Factory");
+        assertTrue(bucket instanceof InterceptRules.Rules);
         assertEquals(List.of(first, second, third), copyOf(bucket));
     }
 
-    private static List<InterceptRule> copyOf(InterceptRuleBucket bucket)
+    private static List<InterceptRule> copyOf(InterceptRules.RuleOrRules bucket)
     {
         List<InterceptRule> rules = new ArrayList<>();
         for (InterceptRule rule : bucket)

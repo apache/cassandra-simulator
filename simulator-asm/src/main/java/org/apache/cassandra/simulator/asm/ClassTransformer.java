@@ -105,6 +105,7 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
     private final NemesisFieldKind.Selector nemesisFieldSelector;
     private final Hashcode insertHashcode;
     private final MethodLogger methodLogger;
+    private final BuiltInMethodRules builtInRules;
     private final InterceptRules customRules;
     private boolean isTransformed;
     private boolean isCacheablyTransformed = true;
@@ -115,20 +116,30 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
 
     ClassTransformer(int api, String className, EnumSet<Flag> flags, Consumer<String> dependentTypes)
     {
-        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, null, null, null, null, InterceptRules.none(), dependentTypes);
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, null, null, null, null, BuiltInMethodRules.none(), InterceptRules.none(), dependentTypes);
+    }
+
+    ClassTransformer(int api, String className, EnumSet<Flag> flags, BuiltInMethodRules builtInRules, Consumer<String> dependentTypes)
+    {
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, null, null, null, null, builtInRules, InterceptRules.none(), dependentTypes);
     }
 
     ClassTransformer(int api, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, Consumer<String> dependentTypes)
     {
-        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, InterceptRules.none(), dependentTypes);
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, BuiltInMethodRules.none(), InterceptRules.none(), dependentTypes);
     }
 
     ClassTransformer(int api, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, InterceptRules customRules, Consumer<String> dependentTypes)
     {
-        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, customRules, dependentTypes);
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, BuiltInMethodRules.none(), customRules, dependentTypes);
     }
 
-    private ClassTransformer(int api, ClassWriter classWriter, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, InterceptRules customRules, Consumer<String> dependentTypes)
+    ClassTransformer(int api, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, BuiltInMethodRules builtInRules, InterceptRules customRules, Consumer<String> dependentTypes)
+    {
+        this(api, new ClassWriter(ClassWriter.COMPUTE_MAXS), className, flags, monitorDelayChance, nemesis, nemesisFieldSelector, insertHashcode, builtInRules, customRules, dependentTypes);
+    }
+
+    private ClassTransformer(int api, ClassWriter classWriter, String className, EnumSet<Flag> flags, ChanceSupplier monitorDelayChance, NemesisGenerator nemesis, NemesisFieldKind.Selector nemesisFieldSelector, Hashcode insertHashcode, BuiltInMethodRules builtInRules, InterceptRules customRules, Consumer<String> dependentTypes)
     {
         super(api, classWriter);
         if (flags.contains(NEMESIS) && (nemesis == null || nemesisFieldSelector == null))
@@ -142,6 +153,7 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
         this.nemesis = nemesis;
         this.nemesisFieldSelector = nemesisFieldSelector;
         this.insertHashcode = insertHashcode;
+        this.builtInRules = builtInRules;
         this.customRules = customRules;
         this.methodLogger = MethodLogger.log(api, className);
     }
@@ -256,7 +268,7 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
             || flags.contains(Flag.LOCK_SUPPORT)
             || flags.contains(Flag.DETERMINISTIC)
             || !customRules.isEmpty())
-            visitor = new GlobalMethodTransformer(flags, this, api, name, visitor, customRules);
+            visitor = new GlobalMethodTransformer(flags, this, api, name, visitor, builtInRules, customRules);
         if (flags.contains(NEMESIS))
             visitor = new NemesisTransformer(this, api, name, visitor, nemesis, nemesisFieldSelector);
         if (dependentTypes != null && (access & (ACC_STATIC | ACC_SYNTHETIC)) != 0 && (name.equals("<clinit>") || name.startsWith("lambda$")))

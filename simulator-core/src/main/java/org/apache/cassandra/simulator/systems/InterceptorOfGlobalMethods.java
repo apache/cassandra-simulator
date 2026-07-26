@@ -474,7 +474,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
         }
 
         // Thread#start()  [GlobalMethodTransformer, GLOBAL_METHODS, INVOKEVIRTUAL]
-        public static void startThread(Thread thread)
+        public static void start(Thread thread)
         {
             methods.startThread(thread);
         }
@@ -496,7 +496,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
         }
 
         // Future#get()  [GlobalMethodTransformer, GLOBAL_METHODS, INVOKEINTERFACE]
-        public static <T> T futureGet(Future<T> future) throws ExecutionException, InterruptedException
+        public static <T> T get(Future<T> future) throws ExecutionException, InterruptedException
         {
             while (!future.isDone())
                 InterceptorOfSystemMethods.Global.parkNanos(1000L);
@@ -504,7 +504,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
         }
 
         // Future#get(long, TimeUnit)  [GlobalMethodTransformer, GLOBAL_METHODS, INVOKEINTERFACE]
-        public static <T> T futureGet(Future<T> future, long timeout, TimeUnit unit)
+        public static <T> T get(Future<T> future, long timeout, TimeUnit unit)
                 throws ExecutionException, InterruptedException, TimeoutException
         {
             long deadlineNanos = InterceptorOfSystemMethods.Global.nanoTime() + unit.toNanos(timeout);

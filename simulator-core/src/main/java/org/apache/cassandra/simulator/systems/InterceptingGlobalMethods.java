@@ -157,6 +157,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
         if (thread == null || thread.isEvaluationDeterministic() || !random.decide(chance))
             return;
 
+        thread.observe(ObservableAction.Kind.NEMESIS_CAPTURED);
         pause(thread, NEMESIS);
     }
 

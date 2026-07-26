@@ -24,18 +24,22 @@ import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-import static org.apache.cassandra.simulator.asm.Flag.GLOBAL_METHODS;
-import static org.apache.cassandra.simulator.asm.InterceptRules.*;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.GLOBAL_CLOCK;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.GLOBAL_METHODS;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.IDENTITY_HASH_CODE;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.LOCK_SUPPORT;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.PROBE;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.SYSTEM_CLOCK;
+import static org.apache.cassandra.simulator.asm.BuiltInMethodRules.Group.TIME_UNIT_FALLBACK;
 import static org.apache.cassandra.simulator.asm.TransformationKind.GLOBAL_METHOD;
 import static org.apache.cassandra.simulator.asm.TransformationKind.THREAD_START;
 
 /**
  * Redirects intercepted method calls and constructor instantiations at the bytecode level.
  *
- * <h3>Group A (hardcoded, always applied)</h3>
+ * <h3>Group A (built-in rules selected by transformation flags)</h3>
  * JVM-level primitives: {@code LockSupport.park/unpark}, {@code Thread.sleep},
  * {@code System.nanoTime/currentTimeMillis}, {@code UUID.randomUUID}, etc.
- * These are generic JVM concerns that every simulation must intercept.
  *
  * <h3>Group B (configurable via {@code customRules})</h3>
  * Application-specific factory methods and constructor redirects registered via
@@ -47,11 +51,12 @@ class GlobalMethodTransformer extends MethodVisitor
 {
     private final ClassTransformer transformer;
     private final String methodName;
+    private final BuiltInMethodRules builtInRules;
     private final InterceptRules customRules;
-    /** Enables the bulk of built-in redirects: Thread.start, Executors, UUID, Unsafe,
+    /** Enables the bulk of built-in redirects: Thread.start, UUID, Unsafe,
      *  Uninterruptibles, TimeUnit.sleep, and Future.get. */
     private boolean globalMethods;
-    /** TimeUtils#timestampMicros -> SimulatedTime$Global.nextGlobalMonotonicMicros(). */
+    /** TimeUtils#timestampMicros -> SimulatedTime$Global.timestampMicros(). */
     private boolean globalClock;
     /** System#nanoTime() / System#currentTimeMillis() -> InterceptorOfSystemMethods$Global.<same>. */
     private boolean systemClock;
@@ -64,19 +69,31 @@ class GlobalMethodTransformer extends MethodVisitor
 
     public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent)
     {
-        this(flags, transformer, api, methodName, parent, none());
+        this(flags, transformer, api, methodName, parent, BuiltInMethodRules.none(), InterceptRules.none());
     }
 
     public GlobalMethodTransformer(EnumSet<Flag> flags, ClassTransformer transformer, int api, String methodName, MethodVisitor parent, InterceptRules customRules)
     {
+        this(flags, transformer, api, methodName, parent, BuiltInMethodRules.none(), customRules);
+    }
+
+    public GlobalMethodTransformer(EnumSet<Flag> flags,
+                                   ClassTransformer transformer,
+                                   int api,
+                                   String methodName,
+                                   MethodVisitor parent,
+                                   BuiltInMethodRules builtInRules,
+                                   InterceptRules customRules)
+    {
         super(api, parent);
-        this.globalMethods = flags.contains(GLOBAL_METHODS);
+        this.globalMethods = flags.contains(Flag.GLOBAL_METHODS);
         this.globalClock = flags.contains(Flag.GLOBAL_CLOCK);
         this.systemClock = flags.contains(Flag.SYSTEM_CLOCK);
         this.lockSupport = flags.contains(Flag.LOCK_SUPPORT);
         this.deterministic = flags.contains(Flag.DETERMINISTIC);
         this.transformer = transformer;
         this.methodName = methodName;
+        this.builtInRules = builtInRules;
         this.customRules = customRules;
     }
 
@@ -86,109 +103,84 @@ class GlobalMethodTransformer extends MethodVisitor
         boolean isFirstMethodInsn = !hasSeenAnyMethodInsn;
         hasSeenAnyMethodInsn = true;
 
-        // TimeUnit#sleep(long) [INVOKEVIRTUAL] -> InterceptorOfSystemMethods$Global.sleep(Object, long)
-        if (globalMethods && ((opcode == Opcodes.INVOKEVIRTUAL && owner.equals("java/util/concurrent/TimeUnit") && name.equals("sleep"))))
+        if (applyBuiltInMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn)
+            || applyMethodRule(customRules, opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD))
+            return;
+
+        super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+    }
+
+    private boolean applyBuiltInMethodRule(int opcode, String owner, String name, String descriptor, boolean isFirstMethodInsn)
+    {
+        if (globalMethods)
+        {
+            if (applyMethodRule(builtInRules.group(GLOBAL_METHODS), opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD)
+                || (!deterministic && applyMethodRule(builtInRules.group(IDENTITY_HASH_CODE), opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD)))
+                return true;
+        }
+        else if ((lockSupport || deterministic)
+                 && applyMethodRule(builtInRules.group(TIME_UNIT_FALLBACK), opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD))
+        {
+            return true;
+        }
+
+        if ((globalMethods || deterministic) && applyProbeRule(opcode, owner, name, descriptor))
+            return true;
+
+        if ((globalMethods || deterministic)
+            && applyMethodRule(builtInRules.group(PROBE), opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD))
+            return true;
+
+        if (globalMethods
+            && applyMethodRule(builtInRules.group(BuiltInMethodRules.Group.THREAD_START), opcode, owner, name, descriptor, isFirstMethodInsn, THREAD_START))
+            return true;
+
+        if (lockSupport
+            && applyMethodRule(builtInRules.group(LOCK_SUPPORT), opcode, owner, name, descriptor, isFirstMethodInsn, TransformationKind.LOCK_SUPPORT))
+            return true;
+
+        if (globalClock
+            && applyMethodRule(builtInRules.group(GLOBAL_CLOCK), opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD))
+            return true;
+
+        return systemClock
+               && applyMethodRule(builtInRules.group(SYSTEM_CLOCK), opcode, owner, name, descriptor, isFirstMethodInsn, GLOBAL_METHOD);
+    }
+
+    private boolean applyProbeRule(int opcode, String owner, String name, String descriptor)
+    {
+        if (opcode != Opcodes.INVOKESTATIC)
+            return false;
+
+        boolean threadLocalRandom = owner.equals("java/util/concurrent/ThreadLocalRandom");
+        boolean striped64 = owner.equals("java/util/concurrent/atomic/Striped64");
+        if ((threadLocalRandom || striped64) && name.equals("getProbe") && descriptor.equals("()I"))
         {
             transformer.witness(GLOBAL_METHOD);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", name, "(Ljava/lang/Object;J)V", false);
+            super.visitLdcInsn(0);
+            return true;
         }
-        // Clock#waitUntil(long)                                 -> InterceptorOfSystemMethods$Global.waitUntil(long)
-        // Awaitable.SyncAwaitable#awaitUntil(long)              -> InterceptorOfSystemMethods$Global.awaitUntil(long)
-        // System#identityHashCode(Object) (!deterministic)      -> InterceptorOfSystemMethods$Global.identityHashCode(Object)
-        // UUID#randomUUID()                                     -> InterceptorOfSystemMethods$Global.randomUUID()
-        // Uninterruptibles#sleepUninterruptibly(long, TimeUnit) -> InterceptorOfSystemMethods$Global.sleepUninterruptibly(long, TimeUnit)
-        // Unsafe#getUnsafe()                                    -> InterceptorOfSystemMethods$Global.getUnsafe()
-        else if (globalMethods && ((opcode == Opcodes.INVOKESTATIC && (
-                owner.startsWith("org/apache/cassandra/utils/") && (
-                        (owner.equals("org/apache/cassandra/utils/Clock") && name.equals("waitUntil"))
-                                || (owner.equals("org/apache/cassandra/utils/concurrent/Awaitable$SyncAwaitable") && name.equals("awaitUntil")))
-                        || !deterministic && owner.equals("java/lang/System") && name.equals("identityHashCode")
-                        || owner.equals("java/util/UUID") && name.equals("randomUUID")
-                        || owner.equals("com/google/common/util/concurrent/Uninterruptibles") && name.equals("sleepUninterruptibly")
-                        || owner.equals("sun/misc/Unsafe") && name.equals("getUnsafe"))))
-        )
+
+        if (threadLocalRandom && name.equals("localInit") && descriptor.equals("()V"))
         {
             transformer.witness(GLOBAL_METHOD);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", name, descriptor, false);
+            return true;
         }
-        // TimeUnit#sleep(long) [INVOKEVIRTUAL, ~globalMethods] -> InterceptorOfSystemMethods$Global.sleep(TimeUnit, long)
-        else if ((lockSupport || deterministic) && owner.equals("java/util/concurrent/TimeUnit") && name.equals("sleep"))
-        {
-            transformer.witness(GLOBAL_METHOD);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", "sleep", "(Ljava/util/concurrent/TimeUnit;J)V", false);
-        }
-        // ThreadLocalRandom#getProbe(), Striped64#getProbe()     -> constant 0
-        // ThreadLocalRandom#advanceProbe(int), Striped64#advanceProbe(int) -> InterceptorOfSystemMethods$Global.advanceProbe(int)
-        // ThreadLocalRandom#localInit()                          -> elided (dropped)
-        else if ((globalMethods || deterministic) && opcode == Opcodes.INVOKESTATIC &&
-                 ((owner.equals("java/util/concurrent/ThreadLocalRandom") && (name.equals("getProbe") || name.equals("advanceProbe") || name.equals("localInit")))
-                  || (owner.equals("java/util/concurrent/atomic/Striped64") && (name.equals("getProbe") || name.equals("advanceProbe"))))
-        )
-        {
-            transformer.witness(GLOBAL_METHOD);
-            // if we're in deterministic mode (i.e. for base ConcurrentHashMap) don't initialise ThreadLocalRandom
-            if (name.equals("getProbe")) super.visitLdcInsn(0);
-            else if (name.equals("advanceProbe")) super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", name, descriptor, false);
-        }
-        // Thread#start() -> InterceptorOfGlobalMethods$Global.startThread(Thread)
-        else if (globalMethods && opcode == Opcodes.INVOKEVIRTUAL && owner.equals("java/lang/Thread") && name.equals("start") && descriptor.equals("()V"))
-        {
-            transformer.witness(THREAD_START);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global", "startThread", "(Ljava/lang/Thread;)V", false);
-        }
-        // Thread#sleep(long), Thread#sleep(long, int) -> InterceptorOfSystemMethods$Global.sleep(long) / sleep(long, int)
-        else if (globalMethods && opcode == Opcodes.INVOKESTATIC && owner.equals("java/lang/Thread") && name.equals("sleep"))
-        {
-            transformer.witness(GLOBAL_METHOD);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", "sleep", descriptor, false);
-        }
-        // LockSupport#park(), #parkNanos(long), #parkNanos(Object, long), #parkUntil(long), #parkUntil(Object, long)
-        // LockSupport#unpark(Thread)  ->  InterceptorOfSystemMethods$Global.<same name>(original descriptor)
-        else if (lockSupport && opcode == Opcodes.INVOKESTATIC && owner.equals("java/util/concurrent/locks/LockSupport") && (name.startsWith("park") || name.equals("unpark")))
-        {
-            transformer.witness(TransformationKind.LOCK_SUPPORT);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", name, descriptor, false);
-        }
-        // TimeUtils#timestampMicros() -> SimulatedTime$Global.nextGlobalMonotonicMicros()
-        else if (globalClock && opcode == Opcodes.INVOKESTATIC && name.equals("timestampMicros") && owner.equals("org/apache/cassandra/simulator/utils/TimeUtils"))
-        {
-            transformer.witness(GLOBAL_METHOD);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/SimulatedTime$Global", "nextGlobalMonotonicMicros", descriptor, false);
-        }
-        // System#nanoTime(), System#currentTimeMillis() -> InterceptorOfSystemMethods$Global.<same name>()
-        else if (systemClock && opcode == Opcodes.INVOKESTATIC && owner.equals("java/lang/System") && (name.equals("nanoTime") || name.equals("currentTimeMillis")))
-        {
-            transformer.witness(GLOBAL_METHOD);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfSystemMethods$Global", name, descriptor, false);
-        }
-        // Future#get()                  -> InterceptorOfGlobalMethods$Global.futureGet(Future)
-        // Future#get(long, TimeUnit)    -> InterceptorOfGlobalMethods$Global.futureGet(Future, long, TimeUnit)
-        else if (globalMethods && opcode == Opcodes.INVOKEINTERFACE && owner.equals("java/util/concurrent/Future") && name.equals("get"))
-        {
-            transformer.witness(GLOBAL_METHOD);
-            if (descriptor.equals("()Ljava/lang/Object;"))
-                super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global", "futureGet", "(Ljava/util/concurrent/Future;)Ljava/lang/Object;", false);
-            else if (descriptor.equals("(JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;"))
-                super.visitMethodInsn(Opcodes.INVOKESTATIC, "org/apache/cassandra/simulator/systems/InterceptorOfGlobalMethods$Global", "futureGet", "(Ljava/util/concurrent/Future;JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;", false);
-            else
-                super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
-        }
-        else if (applyMethodRule(opcode, owner, name, descriptor, isFirstMethodInsn))
-        {
-            // emitted by the matching rule
-        }
-        else
-        {
-            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
-        }
+        return false;
     }
 
     /**
      * Finds and applies at most one rule, traversing the rule set once for this invocation.
      */
-    private boolean applyMethodRule(int opcode, String owner, String name, String descriptor, boolean isFirstMethodInsn)
+    private boolean applyMethodRule(InterceptRules rules,
+                                    int opcode,
+                                    String owner,
+                                    String name,
+                                    String descriptor,
+                                    boolean isFirstMethodInsn,
+                                    TransformationKind witness)
     {
-        RuleOrRules candidates = customRules.forSourceOwner(owner);
+        InterceptRules.RuleOrRules candidates = rules.forSourceOwner(owner);
         if (candidates == null)
             return false;
 
@@ -201,6 +193,7 @@ class GlobalMethodTransformer extends MethodVisitor
             switch (rule.kind())
             {
                 case FACTORY_METHOD:
+                    transformer.witness(witness);
                     applyFactoryMethod((InterceptRule.FactoryMethod) rule, descriptor);
                     return true;
 
@@ -212,13 +205,13 @@ class GlobalMethodTransformer extends MethodVisitor
                         && isFirstMethodInsn)
                         return false;
 
-                    transformer.witness(GLOBAL_METHOD);
+                    transformer.witness(witness);
                     super.visitMethodInsn(opcode, constructor.toClass, name, descriptor, false);
                     return true;
 
                 case METHOD_CALL:
                     InterceptRule.MethodCall methodCall = (InterceptRule.MethodCall) rule;
-                    transformer.witness(GLOBAL_METHOD);
+                    transformer.witness(witness);
                     // The original receiver is already beneath the arguments on the operand stack.
                     // The target descriptor consumes it as its first parameter.
                     super.visitMethodInsn(Opcodes.INVOKESTATIC,
@@ -230,7 +223,7 @@ class GlobalMethodTransformer extends MethodVisitor
 
                 case STATIC_METHOD_CALL:
                     InterceptRule.StaticMethodCall staticMethodCall = (InterceptRule.StaticMethodCall) rule;
-                    transformer.witness(GLOBAL_METHOD);
+                    transformer.witness(witness);
                     super.visitMethodInsn(Opcodes.INVOKESTATIC,
                                           staticMethodCall.destClass,
                                           staticMethodCall.sourceMethod,
@@ -247,8 +240,6 @@ class GlobalMethodTransformer extends MethodVisitor
 
     private void applyFactoryMethod(InterceptRule.FactoryMethod factoryMethod, String descriptor)
     {
-        transformer.witness(GLOBAL_METHOD);
-
         int closeParen = descriptor.indexOf(')');
         String parameters = descriptor.substring(1, closeParen);
         String returnDescriptor = descriptor.substring(closeParen + 1);
@@ -298,7 +289,7 @@ class GlobalMethodTransformer extends MethodVisitor
     @Override
     public void visitTypeInsn(int opcode, String type)
     {
-        RuleOrRules candidates;
+        InterceptRules.RuleOrRules candidates;
         if (opcode == Opcodes.NEW && (candidates = customRules.forSourceOwner(type)) != null)
         {
             for (int i = 0, size = candidates.size(); i < size; i++)

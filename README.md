@@ -12,7 +12,7 @@ vouch for this as if it was my own code).
 ## Quick start
 
 ```java
-try (Simulator sim = new Simulator(42L)) {
+try (Simulator sim = new Simulator(42L, "com/example/")) {
     sim.simulate((SerializableRunnable) () -> {
         CountDownLatch latch = new CountDownLatch(1);
         new Thread(() -> latch.await()).start();
@@ -23,12 +23,12 @@ try (Simulator sim = new Simulator(42L)) {
 
 ## Debug park capture
 
-Pass `captureParks = true` as the third constructor argument to record the call site at which
+Pass `captureParks = true` and the internal-name prefix of classes to transform to record the call site at which
 each simulated thread parks.  The site is included in every action description printed by the
 scheduler, making it easy to follow which line of user code caused a thread to pause.
 
 ```java
-try (Simulator sim = new Simulator(420L, 0f, /*captureParks*/ true)) {
+try (Simulator sim = new Simulator(420L, 0f, /*captureParks*/ true, "com/example/")) {
     sim.simulate((SerializableRunnable) () -> {
         CountDownLatch latch = new CountDownLatch(1);
         CountDownLatch done  = new CountDownLatch(1);

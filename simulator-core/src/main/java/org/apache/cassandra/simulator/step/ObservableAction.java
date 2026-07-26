@@ -49,6 +49,7 @@ public interface ObservableAction
         WAIT_CAPTURED,
         NOTIFY_CAPTURED,
         SLEEP_CAPTURED,
+        NEMESIS_CAPTURED,
         PRE_IO_CAPTURED,
         TIMEOUT_FIRED,
         CUSTOM

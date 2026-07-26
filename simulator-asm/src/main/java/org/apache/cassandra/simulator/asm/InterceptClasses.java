@@ -21,21 +21,19 @@ package org.apache.cassandra.simulator.asm;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Serializable;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.NavigableSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 import org.objectweb.asm.Opcodes;
 
@@ -49,35 +47,6 @@ import static org.apache.cassandra.simulator.asm.InterceptClasses.Cached.Kind.UN
 public class InterceptClasses implements BiFunction<String, byte[], byte[]>
 {
     public static final int BYTECODE_VERSION = Opcodes.ASM9;
-
-    // TODO (cleanup): use annotations
-    // TODO (alexp, cleanup): this should be redundant by now; we need to slowly migrate off to use global method transformer / new InterceptRule API
-    private static final Pattern MONITORS = Pattern.compile( "org[/.]apache[/.]cassandra[/.]utils[/.]concurrent[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]concurrent[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]simulator[/.]test.*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]simulator_test[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]db[/.]ColumnFamilyStore.*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]db[/.]Keyspace.*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]db[/.]SystemKeyspace.*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]index[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]streaming[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]db.streaming[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]distributed[/.]impl[/.]DirectStreamingConnectionFactory.*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]db[/.]commitlog[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]service[/.]paxos[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]service[/.]accord[/.].*" +
-                                                            "|org[/.]apache[/.]cassandra[/.]journal[/.].*" +
-                                                            "|accord[/.].*"
-    );
-
-    private static final Pattern GLOBAL_METHODS = Pattern.compile("org[/.]apache[/.]cassandra[/.](?!simulator[/.]).*" +
-                                                                  "|org[/.]apache[/.]cassandra[/.]simulator[/.]test[/.].*" +
-                                                                  "|org[/.]apache[/.]cassandra[/.]simulator[/.]cluster[/.].*" +
-                                                                  "|io[/.]netty[/.]util[/.]concurrent[/.]FastThreadLocal" +
-                                                                  "|accord[/.].*"
-    ); // intercept IdentityHashMap for execution consistency
-    private static final Pattern NEMESIS = GLOBAL_METHODS;
-    private static final Set<String> WARNED = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     static final byte[] SENTINEL = new byte[0];
     static class Cached
@@ -125,26 +94,63 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
     private final NemesisFieldKind.Selector nemesisFieldSelector;
     private final ClassLoader prewarmClassLoader;
     private final Predicate<String> prewarm;
+    private final ClassTransformationPolicy classTransformationPolicy;
+    private final BuiltInMethodRules builtInRules;
     private final InterceptRules customRules;
     private final byte[] bufIn = new byte[4096];
     private final ByteArrayOutputStream bufOut = new ByteArrayOutputStream();
 
     public InterceptClasses(DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm)
     {
-        this(BYTECODE_VERSION, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, Collections.emptySet());
+        this(BYTECODE_VERSION, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, ClassTransformationPolicy.none(), BuiltInMethodRules.none(), Collections.emptySet());
     }
 
     public InterceptClasses(DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm, Set<InterceptRule> customRules)
     {
-        this(BYTECODE_VERSION, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, customRules);
+        this(BYTECODE_VERSION, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, ClassTransformationPolicy.none(), BuiltInMethodRules.none(), customRules);
+    }
+
+    public InterceptClasses(DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm, BuiltInMethodRules builtInRules, Set<InterceptRule> customRules)
+    {
+        this(BYTECODE_VERSION, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, ClassTransformationPolicy.none(), builtInRules, customRules);
+    }
+
+    public InterceptClasses(DeterministicChanceSupplier monitorDelayChance,
+                            DeterministicChanceSupplier nemesisChance,
+                            NemesisFieldKind.Selector nemesisFieldSelector,
+                            ClassLoader prewarmClassLoader,
+                            Predicate<String> prewarm,
+                            ClassTransformationPolicy classTransformationPolicy,
+                            BuiltInMethodRules builtInRules,
+                            Set<InterceptRule> customRules)
+    {
+        this(BYTECODE_VERSION, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, classTransformationPolicy, builtInRules, customRules);
     }
 
     public InterceptClasses(int api, DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm)
     {
-        this(api, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, Collections.emptySet());
+        this(api, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, ClassTransformationPolicy.none(), BuiltInMethodRules.none(), Collections.emptySet());
     }
 
     public InterceptClasses(int api, DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm, Set<InterceptRule> customRules)
+    {
+        this(api, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, ClassTransformationPolicy.none(), BuiltInMethodRules.none(), customRules);
+    }
+
+    public InterceptClasses(int api, DeterministicChanceSupplier monitorDelayChance, DeterministicChanceSupplier nemesisChance, NemesisFieldKind.Selector nemesisFieldSelector, ClassLoader prewarmClassLoader, Predicate<String> prewarm, BuiltInMethodRules builtInRules, Set<InterceptRule> customRules)
+    {
+        this(api, monitorDelayChance, nemesisChance, nemesisFieldSelector, prewarmClassLoader, prewarm, ClassTransformationPolicy.none(), builtInRules, customRules);
+    }
+
+    public InterceptClasses(int api,
+                            DeterministicChanceSupplier monitorDelayChance,
+                            DeterministicChanceSupplier nemesisChance,
+                            NemesisFieldKind.Selector nemesisFieldSelector,
+                            ClassLoader prewarmClassLoader,
+                            Predicate<String> prewarm,
+                            ClassTransformationPolicy classTransformationPolicy,
+                            BuiltInMethodRules builtInRules,
+                            Set<InterceptRule> customRules)
     {
         this.api = api;
         this.nemesisChance = nemesisChance;
@@ -153,6 +159,8 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
         this.nemesisFieldSelector = nemesisFieldSelector;
         this.prewarmClassLoader = prewarmClassLoader;
         this.prewarm = prewarm;
+        this.classTransformationPolicy = Objects.requireNonNull(classTransformationPolicy, "classTransformationPolicy");
+        this.builtInRules = builtInRules;
         this.customRules = InterceptRules.index(customRules);
     }
 
@@ -248,22 +256,8 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
 
     private byte[] transform(String internalName, String externalName, PeerGroup peerGroup, byte[] input, Map<String, byte[]> isolatedCache, int id, Consumer<String> dependentTypes)
     {
-        Hashcode hashcode = insertHashCode(externalName);
-
-        EnumSet<Flag> flags = EnumSet.noneOf(Flag.class);
-        if (MONITORS.matcher(internalName).matches())
-        {
-            flags.add(Flag.MONITORS);
-        }
-        if (GLOBAL_METHODS.matcher(internalName).matches())
-        {
-            flags.add(Flag.GLOBAL_METHODS);
-            flags.add(Flag.LOCK_SUPPORT);
-        }
-        if (NEMESIS.matcher(internalName).matches())
-        {
-            flags.add(Flag.NEMESIS);
-        }
+        EnumSet<Flag> flags = classTransformationPolicy.configure(internalName);
+        Hashcode hashcode = flags.remove(Flag.HASHCODE) ? insertHashcode : null;
 
         if (flags.isEmpty() && hashcode == null && customRules.isEmpty())
         {
@@ -272,7 +266,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
         }
 
         int chanceSeed = internalName.hashCode() * 31 + id;
-        ClassTransformer transformer = new ClassTransformer(api, internalName, flags, monitorDelayChance.apply(chanceSeed), new NemesisGenerator(api, internalName, nemesisChance.apply(chanceSeed + 1)), nemesisFieldSelector, hashcode, customRules, dependentTypes);
+        ClassTransformer transformer = new ClassTransformer(api, internalName, flags, monitorDelayChance.apply(chanceSeed), new NemesisGenerator(api, internalName, nemesisChance.apply(chanceSeed + 1)), nemesisFieldSelector, hashcode, builtInRules, customRules, dependentTypes);
         transformer.setUpdateVisibility(true);
         transformer.readAndTransform(input);
 
@@ -301,7 +295,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
         return output;
     }
 
-    static String dotsToSlashes(String className)
+    public static String dotsToSlashes(String className)
     {
         return className.replace('.', '/');
     }
@@ -314,67 +308,6 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
     static String slashesToDots(String className)
     {
         return className.replace('/', '.');
-    }
-
-    /**
-     * Decide if we should insert our own hashCode() implementation that assigns deterministic hashes, i.e.
-     *   - If it's one of our classes
-     *   - If its parent is not one of our classes (else we'll assign it one anyway)
-     *   - If it does not have its own hashCode() implementation that overrides Object's
-     *   - If it is not Serializable OR it has a serialVersionUID
-     *
-     * Otherwise we either probably do not need it, or may break serialization between classloaders
-     */
-    private Hashcode insertHashCode(String externalName)
-    {
-        try
-        {
-            if (!externalName.startsWith("org.apache.cassandra"))
-                return null;
-
-            ClassLoader cl = getClass().getClassLoader();
-            if (cl == null) cl = ClassLoader.getSystemClassLoader();
-            Class<?> sharedClass = cl.loadClass(externalName);
-            if (sharedClass.isInterface() || sharedClass.isEnum() || sharedClass.isArray() || sharedClass.isSynthetic())
-                return null;
-
-            Class<?> parent = sharedClass.getSuperclass();
-            if (parent.getName().startsWith("org.apache.cassandra"))
-                return null;
-
-            try
-            {
-                Method method = sharedClass.getMethod("hashCode");
-                if (method.getDeclaringClass() != Object.class)
-                    return null;
-            }
-            catch (NoSuchMethodException ignore)
-            {
-            }
-
-            if (!Serializable.class.isAssignableFrom(sharedClass))
-                return insertHashcode;
-
-            try
-            {
-                // if we haven't specified serialVersionUID we break ObjectInputStream transfers between class loaders
-                // (might be easiest to switch to serialization that doesn't require it)
-                sharedClass.getDeclaredField("serialVersionUID");
-                return insertHashcode;
-            }
-            catch (NoSuchFieldException e)
-            {
-                if (!Throwable.class.isAssignableFrom(sharedClass) && WARNED.add(externalName))
-                    System.err.println("No serialVersionUID on Serializable " + sharedClass);
-                return null;
-            }
-        }
-        catch (ClassNotFoundException e)
-        {
-            System.err.println("Unable to determine if should insert hashCode() for " + externalName);
-            e.printStackTrace();
-        }
-        return null;
     }
 
     static final String shadowRootExternalType = "org.apache.cassandra.simulator.systems.InterceptibleConcurrentHashMap";
@@ -397,7 +330,6 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
                 originalType = originalOuterTypePrefix + externalName.substring(shadowOuterTypePrefix.length());
 
             EnumSet<Flag> flags = EnumSet.of(Flag.GLOBAL_METHODS, Flag.MONITORS, Flag.LOCK_SUPPORT);
-            if (NEMESIS.matcher(externalName).matches()) flags.add(Flag.NEMESIS);
 
             int hashCode = externalName.hashCode();
             NemesisGenerator nemesis = new NemesisGenerator(api, externalName, nemesisChance.apply(hashCode));
