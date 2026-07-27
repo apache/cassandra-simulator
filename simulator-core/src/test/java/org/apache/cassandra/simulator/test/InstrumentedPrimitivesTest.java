@@ -38,26 +38,24 @@ import org.junit.jupiter.api.Test;
  * point at which the simulator can switch threads, and (b) correctly resumes the waiting
  * thread after the causally-required action has completed.
  *
- * <p>Cassandra-specific factory-method primitives (WaitQueue, Semaphore, Condition,
+ * Cassandra-specific factory-method primitives (WaitQueue, Semaphore, Condition,
  * Cassandra CDL) are tested separately in {@code integration-test} via
  * {@code PluggablePrimitiveIntegrationTest}.
  *
- * <h2>Pattern used in every test</h2>
+ * Pattern used in every test
  *
  * Each test runs two (or more) threads under the simulator:
- * <pre>
- *   Thread A  - reaches the blocking primitive, suspends
- *   Thread B  - logs "B-before-release", performs the release action, logs "B-after-release"
- * </pre>
- * After both threads complete we assert {@code "B-before-release"} appears in the event log
- * <em>before</em> {@code "A-after-resume"}.  This proves that:
- * <ol>
- *   <li>The primitive was a real scheduling point (B ran while A was blocked).</li>
- *   <li>The primitive correctly resumed A only after B performed the release.</li>
- *   <li>Whatever A does after resuming is causally downstream of B's action.</li>
- * </ol>
  *
- * <h2>Why assertions live inside the lambda</h2>
+ *     Thread A  - reaches the blocking primitive, suspends
+ *     Thread B  - logs "B-before-release", performs the release action, logs "B-after-release"
+ *
+ * After both threads complete we assert {@code "B-before-release"} appears in the event log
+ * before {@code "A-after-resume"}. This proves that:
+ * - The primitive was a real scheduling point because B ran while A was blocked.
+ * - The primitive correctly resumed A only after B performed the release.
+ * - Whatever A does after resuming is causally downstream of B's action.
+ *
+ * Why assertions live inside the lambda
  *
  * {@link Simulator#run(SerializableRunnable...)} serialises and deserialises each lambda
  * into a separate classloader, so arrays or references captured from the outer scope become
@@ -65,36 +63,34 @@ import org.junit.jupiter.api.Test;
  * therefore throw {@link AssertionError} from inside the simulation body; the error propagates
  * through the uncaught-exception handler and is re-thrown by {@link Simulator#stop()}.
  *
- * <h2>Why Thread.currentThread() is captured for park/unpark</h2>
+ * Why Thread.currentThread() is captured for park/unpark
  *
  * When {@code new Thread(r).start()} is ASM-rewritten to
  * {@link org.apache.cassandra.simulator.systems.InterceptorOfGlobalMethods.Global#start},
  * the simulator creates a new {@code InterceptibleThread} to run the body -- the original
  * {@code Thread} object is never started.  {@code LockSupport.unpark} requires the
- * <em>running</em> thread, so we capture {@code Thread.currentThread()} (the
+ * running thread, so we capture {@code Thread.currentThread()} (the
  * {@code InterceptibleThread}) from inside the parker body and share it via a
  * {@code CountDownLatch}-guarded slot.
  *
- * <h2>Primitives covered (Group A - JDK only)</h2>
- * <ol>
- *   <li>{@link Thread#start()} -- via ASM to {@code InterceptorOfGlobalMethods.Global.start}</li>
- *   <li>{@code synchronized} block -- via ASM to {@code preMonitorEnter / preMonitorExit}</li>
- *   <li>{@link Object#wait()} -- via ASM to {@code InterceptorOfSystemMethods.Global.wait}</li>
- *   <li>{@link Object#notify()} -- via ASM to {@code InterceptorOfSystemMethods.Global.notify}</li>
- *   <li>{@link Object#notifyAll()} -- via ASM to {@code InterceptorOfSystemMethods.Global.notifyAll}</li>
- *   <li>JDK {@link java.util.concurrent.CountDownLatch} -- blocking controlled through
- *       instrumented AQS {@code LockSupport.park/unpark} calls</li>
- *   <li>{@link LockSupport#park()} -- via ASM to {@code InterceptibleThread.park}</li>
- *   <li>{@link LockSupport#parkNanos(long)} -- same</li>
- *   <li>{@link Thread#sleep(long)} -- via ASM to {@code InterceptorOfSystemMethods.Global.sleep}</li>
- *   <li>{@link Thread#sleep(long, int)} -- same, nanos variant</li>
- *   <li>{@link TimeUnit#sleep(long)} -- via ASM to {@code InterceptorOfSystemMethods.Global.sleep}</li>
- *   <li>Nemesis -- explicit call to {@code InterceptorOfSystemMethods.Global.nemesis(1.0f)}</li>
- *   <li>{@link UUID#randomUUID()} -- deterministic, intercepted for reproducibility</li>
- *   <li>{@link Clock#nanoTime()} -- simulated monotonic clock</li>
- *   <li>{@link ConcurrentHashMap} (constructor rewritten to {@code InterceptibleConcurrentHashMap})</li>
- *   <li>{@link IdentityHashMap} (constructor rewritten to {@code InterceptedIdentityHashMap})</li>
- * </ol>
+ * Primitives covered (Group A - JDK only)
+ * - {@link Thread#start()} via ASM to {@code InterceptorOfGlobalMethods.Global.start}.
+ * - {@code synchronized} block via ASM to {@code preMonitorEnter / preMonitorExit}.
+ * - {@link Object#wait()} via ASM to {@code InterceptorOfSystemMethods.Global.wait}.
+ * - {@link Object#notify()} via ASM to {@code InterceptorOfSystemMethods.Global.notify}.
+ * - {@link Object#notifyAll()} via ASM to {@code InterceptorOfSystemMethods.Global.notifyAll}.
+ * - JDK {@link java.util.concurrent.CountDownLatch}, with blocking controlled through
+ *   instrumented AQS {@code LockSupport.park/unpark} calls.
+ * - {@link LockSupport#park()} via ASM to {@code InterceptibleThread.park}.
+ * - {@link LockSupport#parkNanos(long)} through the same mechanism.
+ * - {@link Thread#sleep(long)} via ASM to {@code InterceptorOfSystemMethods.Global.sleep}.
+ * - {@link Thread#sleep(long, int)} through the same mechanism for the nanos variant.
+ * - {@link TimeUnit#sleep(long)} via ASM to {@code InterceptorOfSystemMethods.Global.sleep}.
+ * - Nemesis through an explicit call to {@code InterceptorOfSystemMethods.Global.nemesis(1.0f)}.
+ * - {@link UUID#randomUUID()}, intercepted for deterministic reproducibility.
+ * - {@link Clock#nanoTime()}, using the simulated monotonic clock.
+ * - {@link ConcurrentHashMap}, whose constructor is rewritten to {@code InterceptibleConcurrentHashMap}.
+ * - {@link IdentityHashMap}, whose constructor is rewritten to {@code InterceptedIdentityHashMap}.
  */
 public class InstrumentedPrimitivesTest
 {

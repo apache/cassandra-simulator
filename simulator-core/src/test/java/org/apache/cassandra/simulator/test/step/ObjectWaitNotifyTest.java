@@ -19,8 +19,9 @@
 package org.apache.cassandra.simulator.test.step;
 
 import org.apache.cassandra.simulator.Simulator;
-import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.testutils.SharedTestState;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
+import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
 import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
 import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
@@ -30,9 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies that instrumented MONITORENTER operations create scheduler actions.
+ * Verifies capture and wakeup ordering for Object wait and notify operations.
  */
-public class MonitorEnterTest extends StepApiTestSupport
+public class ObjectWaitNotifyTest extends StepApiTestSupport
 {
     private static Simulator instrumentedSimulator(long seed, float monitorDelayChance)
     {
@@ -42,40 +43,54 @@ public class MonitorEnterTest extends StepApiTestSupport
     }
 
     @Test
-    void synchronizedBlock_monitorEntryIsSchedulingPoint()
+    void objectWaitNotify_waiterSuspendsAndResumesViaNotify()
     {
         try (Simulator sim = instrumentedSimulator(42L, 1.0f);
-             Session session = sim.byStep((SerializableRunnable) () -> {
+             Session session = sim.byStep((SerializableRunnable) () ->
+        {
             Object lock = new Object();
+            boolean[] notified = { false };
             var done = CassandraCountDownLatch.newCountDownLatch(2);
 
             new Thread(() -> {
-                synchronized (lock) { SharedTestState.eventCount.incrementAndGet(); }
+                synchronized (lock)
+                {
+                    while (!notified[0])
+                    {
+                        try { lock.wait(); }
+                        catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                    }
+                    SharedTestState.eventCount.incrementAndGet();
+                }
                 done.decrement();
-            }, "A").start();
+            }, "waiter").start();
 
             new Thread(() -> {
-                synchronized (lock) { SharedTestState.eventCount.incrementAndGet(); }
+                synchronized (lock)
+                {
+                    notified[0] = true;
+                    lock.notify();
+                    SharedTestState.threadRan.incrementAndGet();
+                }
                 done.decrement();
-            }, "B").start();
+            }, "notifier").start();
 
             try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }))
         {
-            assertEquals(0, SharedTestState.eventCount.get(), "nothing ran yet");
+            session.enableDebug();
+            assertEquals(0, SharedTestState.threadRan.get(),  "notifier has not run yet");
+            assertEquals(0, SharedTestState.eventCount.get(), "waiter has not resumed yet");
 
-            int steps = 0;
-            while (session.hasNext())
-            {
-                assertTrue(session.stepThrough(1));
-                steps++;
-            }
+            assertTrue(session.stepUntil(ObservableAction.Kind.WAIT_CAPTURED).isPresent());
+            assertEquals(0, SharedTestState.eventCount.get(), "waiter is suspended at wait()");
 
-            assertEquals(2, SharedTestState.eventCount.get(), "both threads entered the synchronized block");
+            assertTrue(session.stepUntil(ObservableAction.Kind.NOTIFY_CAPTURED).isPresent());
+            assertEquals(1, SharedTestState.threadRan.get(), "notifier ran");
+            assertEquals(0, SharedTestState.eventCount.get(), "notify captured before waiter resumes");
 
-            // The outer action and two worker actions need at most four steps without
-            // monitor delays. Forced MONITORENTER delays add scheduler actions.
-            assertTrue(steps > 4, "monitor delay chance 1.0f must have created extra scheduling steps; got: " + steps);
+            assertTrue(session.stepUntil(ObservableAction.Kind.WAKEUP_FIRED).isPresent());
+            assertEquals(1, SharedTestState.eventCount.get(), "waiter resumed after notify wakeup fired");
         }
     }
 }

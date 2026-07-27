@@ -20,7 +20,7 @@ package com.example;
 
 import org.apache.cassandra.simulator.Simulator;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
-import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.testutils.SharedTestState;
 import org.apache.cassandra.simulator.utils.Intercept;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

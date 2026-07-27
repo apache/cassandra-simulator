@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Verifies that simulated time is deterministic: the same seed produces the same
  * {@code System.nanoTime()} values, and different seeds may produce different values.
  *
- * <p>The ASM transformer rewrites {@code System.nanoTime()} and
+ * The ASM transformer rewrites {@code System.nanoTime()} and
  * {@code System.currentTimeMillis()} to simulator-controlled time sources.
  */
 public class TimeDeterminismTest

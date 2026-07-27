@@ -50,6 +50,7 @@ public interface ObservableAction
         NOTIFY_CAPTURED,
         SLEEP_CAPTURED,
         NEMESIS_CAPTURED,
+        MONITOR_CONTENTION,
         PRE_IO_CAPTURED,
         TIMEOUT_FIRED,
         CUSTOM

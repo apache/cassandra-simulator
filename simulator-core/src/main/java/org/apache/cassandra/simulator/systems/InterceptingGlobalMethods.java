@@ -30,7 +30,6 @@ import javax.annotation.Nullable;
 import org.apache.cassandra.simulator.RandomSource;
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.systems.InterceptedWait.CaptureSites.Capture;
-import org.apache.cassandra.simulator.systems.InterceptedWait.InterceptedConditionWait;
 import org.apache.cassandra.simulator.utils.Clock;
 
 import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DETERMINISM_CHECK;
@@ -158,7 +157,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
             return;
 
         thread.observe(ObservableAction.Kind.NEMESIS_CAPTURED);
-        pause(thread, NEMESIS);
+        InterceptUtils.pause(thread, NEMESIS, disabled, this::captureWaitSite);
     }
 
     @Override
@@ -169,38 +168,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
             return;
 
         thread.observe(ObservableAction.Kind.PRE_IO_CAPTURED);
-        pause(thread, PRE_IO);
-    }
-
-    private void pause(InterceptibleThread thread, InterceptedWait.Kind kind)
-    {
-        InterceptedConditionWait signal = new InterceptedConditionWait(kind, 0L, thread, captureWaitSite(thread), null);
-        thread.interceptWait(signal);
-
-        // Save interrupt state to restore afterwards; new interrupts only arrive when terminating the simulation.
-        boolean restoreInterrupt = Thread.interrupted();
-        try
-        {
-            while (true)
-            {
-                try
-                {
-                    signal.awaitDeclaredUninterruptible();
-                    return;
-                }
-                catch (InterruptedException e)
-                {
-                    restoreInterrupt = true;
-                    if (disabled)
-                        return;
-                }
-            }
-        }
-        finally
-        {
-            if (restoreInterrupt)
-                thread.interrupt();
-        }
+        InterceptUtils.pause(thread, PRE_IO, disabled, this::captureWaitSite);
     }
 
     @Override

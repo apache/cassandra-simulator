@@ -25,18 +25,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * A {@link ConcurrentHashMap} subclass used by the ASM transformer as a drop-in
  * replacement when transforming user code under simulation.
  *
- * <p>The ASM transformer ({@code GlobalMethodTransformer}) rewrites every
+ * The ASM transformer ({@code GlobalMethodTransformer}) rewrites every
  * {@code new ConcurrentHashMap(...)} in instrumented classes to
  * {@code new InterceptibleConcurrentHashMap(...)} so that:
- * <ol>
- *   <li>{@code ThreadLocalRandom} probe calls inside the map are replaced with
- *       deterministic zero-probes (handled at the call-site level by the same
- *       transformer's {@code DETERMINISTIC} flag).</li>
- *   <li>The map instance is tagged as belonging to this simulation run, enabling
- *       future extensions (e.g. recording access patterns, injecting faults).</li>
- * </ol>
+ * - {@code ThreadLocalRandom} probe calls inside the map are replaced with
+ *   deterministic zero-probes, handled at the call-site level by the same
+ *   transformer's {@code DETERMINISTIC} flag.
+ * - The map instance is tagged as belonging to this simulation run, enabling
+ *   future extensions such as recording access patterns or injecting faults.
  *
- * <p>In the standalone simulator the class is intentionally minimal: it simply
+ * In the standalone simulator the class is intentionally minimal: it simply
  * delegates to the parent constructors.  The determinism guarantee comes from the
  * ASM rewriting of {@code ThreadLocalRandom.getProbe()} to {@code 0} that happens
  * at the call site (see {@code GlobalMethodTransformer.visitMethodInsn}), not from

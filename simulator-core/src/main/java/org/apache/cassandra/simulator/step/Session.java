@@ -30,8 +30,7 @@ import java.util.function.Predicate;
  * stepping behavior.
  *
  * Tests that inspect state between actions must put that state in a class shared
- * across the simulation classloader boundary, such as
- * {@link org.apache.cassandra.simulator.context.SharedTestState}.
+ * across the simulation classloader boundary.
  *
  * Closing a session executes any remaining actions and releases the simulator.
  */

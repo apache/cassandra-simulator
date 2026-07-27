@@ -27,7 +27,6 @@ import org.apache.cassandra.io.util.DataOutputPlus;
 
 /**
  * Record keys must satisfy two properties:
- * <p>
  * 1. Must have a fixed serialized size
  * 2. Must be byte-order comparable
  */

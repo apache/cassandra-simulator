@@ -19,7 +19,7 @@
 package org.apache.cassandra.simulator.test.step;
 
 import org.apache.cassandra.simulator.Simulator;
-import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.testutils.SharedTestState;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
@@ -46,7 +46,7 @@ public class ThreadStartTest extends StepApiTestSupport
     @Test
     void threadStart_workerBodyRunsInSeparateStep()
     {
-        try (Simulator sim = simulator(42L);
+        try (Simulator sim = StepApiTestSupport.simulator(42L);
              Session session = sim.byStep((SerializableRunnable) () ->
                  new Thread(() -> SharedTestState.threadRan.incrementAndGet(), "worker").start())
                                   .enableDebug())

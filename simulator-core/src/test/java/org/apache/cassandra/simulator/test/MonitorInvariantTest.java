@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Verifies that {@code synchronized}, {@code wait()}, and {@code notify()/notifyAll()}
  * are intercepted and behave correctly under the simulator.
  *
- * <p>All tests run through the ASM-transformed classloader.  The ASM transformer rewrites
+ * All tests run through the ASM-transformed classloader. The ASM transformer rewrites
  * monitor operations so the simulator controls thread scheduling at every lock boundary.
  */
 public class MonitorInvariantTest

@@ -37,11 +37,11 @@ import static org.apache.cassandra.simulator.asm.TransformationKind.THREAD_START
 /**
  * Redirects intercepted method calls and constructor instantiations at the bytecode level.
  *
- * <h3>Group A (built-in rules selected by transformation flags)</h3>
+ * Group A: built-in rules selected by transformation flags.
  * JVM-level primitives: {@code LockSupport.park/unpark}, {@code Thread.sleep},
  * {@code System.nanoTime/currentTimeMillis}, {@code UUID.randomUUID}, etc.
  *
- * <h3>Group B (configurable via {@code customRules})</h3>
+ * Group B: configurable via {@code customRules}.
  * Application-specific factory methods and constructor redirects registered via
  * {@code Simulator.intercept()}. Includes both Cassandra custom-factory interfaces
  * (e.g. {@code WaitQueue.newWaitQueue()}) and JDK concrete-class substitutions

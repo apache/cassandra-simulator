@@ -44,18 +44,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Verifies the pluggable scheduler integration contract via {@link Simulator#intercept} /
  * {@link Simulator#intercept}:
  *
- * <ol>
- *   <li>A brand-new user-defined interface annotated with {@code @Intercept} can be registered
- *       and produces genuine scheduling points inside the simulator.
- *   <li>A JDK {@code CountDownLatch} can be explicitly replaced with a custom implementation
- *       via {@link Simulator#intercept(Class, Class)}.
- *   <li>A Cassandra factory-method interface can be overridden with a custom implementation.
- *   <li>The validator throws {@link IllegalArgumentException} when a custom implementation
- *       does not override every {@code @Intercept}-annotated instance method.
- *   <li>Methods marked {@code @NoSimulation} are exempt from the coverage check.
- * </ol>
+ * - A brand-new user-defined interface annotated with {@code @Intercept} can be registered
+ *   and produces genuine scheduling points inside the simulator.
+ * - A JDK {@code CountDownLatch} can be explicitly replaced with a custom implementation
+ *   via {@link Simulator#intercept(Class, Class)}.
+ * - A Cassandra factory-method interface can be overridden with a custom implementation.
+ * - The validator throws {@link IllegalArgumentException} when a custom implementation
+ *   does not override every {@code @Intercept}-annotated instance method.
+ * - Methods marked {@code @NoSimulation} are exempt from the coverage check.
  */
-public class SchedulerIntegrationTest
+public class InterceptOverrideTest
 {
     // ===========================================================================
     // Custom Gate interface - a bespoke @Intercept interface that is unknown to

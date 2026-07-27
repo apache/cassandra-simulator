@@ -19,13 +19,12 @@
 package org.apache.cassandra.simulator.test.step;
 
 import java.util.concurrent.locks.LockSupport;
+import org.apache.cassandra.simulator.testutils.SharedTestState;
 
 import org.apache.cassandra.simulator.Simulator;
-import org.apache.cassandra.simulator.context.SharedTestState;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.step.Session;
-import org.apache.cassandra.simulator.systems.InstrumentedCassandraCountDownLatch;
 import org.apache.cassandra.utils.concurrent.CassandraCountDownLatch;
 import org.junit.jupiter.api.Test;
 
@@ -35,19 +34,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Verifies capture and wakeup ordering for LockSupport park and unpark operations.
  */
-public class LockSupportParkUnparkTest extends StepApiTestSupport
+public class LockSupportParkUnparkCDLTest extends StepApiTestSupport
 {
-    private static Simulator instrumentedSimulator(long seed)
-    {
-        Simulator sim = new Simulator(seed, "org/apache/cassandra/simulator/test/");
-        sim.intercept(CassandraCountDownLatch.class, InstrumentedCassandraCountDownLatch.class);
-        return sim;
-    }
-
     @Test
     void lockSupportPark_parkerSuspendsAndResumesViaUnpark()
     {
-        try (Simulator sim = instrumentedSimulator(42L);
+        try (Simulator sim = new Simulator(42, "org/apache/cassandra/simulator/test/");
              Session session = sim.byStep((SerializableRunnable) () ->
         {
             // Thread.start() replaces the original Thread with an InterceptibleThread.
@@ -91,7 +83,7 @@ public class LockSupportParkUnparkTest extends StepApiTestSupport
     @Test
     void lockSupportParkNanos_nothingHappensWithoutStep()
     {
-        try (Simulator sim = instrumentedSimulator(42L);
+        try (Simulator sim = new Simulator(42, "org/apache/cassandra/simulator/test/");
              Session session = sim.byStep((SerializableRunnable) () -> {
             Thread[] parkerRef = { null };
             var ready = CassandraCountDownLatch.newCountDownLatch(1);

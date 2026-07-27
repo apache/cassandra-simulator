@@ -31,7 +31,6 @@ import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.RandomSource;
 import org.apache.cassandra.simulator.step.ObservableAction;
-import org.apache.cassandra.simulator.systems.InterceptedWait.InterceptedConditionWait;
 import org.apache.cassandra.simulator.utils.Clock;
 import org.apache.cassandra.simulator.utils.Closeable;
 import org.apache.cassandra.simulator.utils.Threads;
@@ -706,29 +705,12 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
         boolean restoreInterrupt = Thread.interrupted();
         try
         {
-            if (   !thread.isEvaluationDeterministic()
-                && random.decide(preMonitorDelayChance))
+            if (!thread.isEvaluationDeterministic() && random.decide(preMonitorDelayChance))
             {
                 // TODO (feature): hold a stack of threads already paused by the nemesis, and, if one of the threads
                 //        is entering the monitor, put the contents of this stack into `waitingOn` for this monitor.
-                thread.observe(ObservableAction.Kind.NEMESIS_CAPTURED);
-                InterceptedConditionWait signal = new InterceptedConditionWait(NEMESIS, 0L, thread, captureWaitSite(thread), null);
-                thread.interceptWait(signal);
-
-                while (true)
-                {
-                    try
-                    {
-                        signal.awaitDeclaredUninterruptible();
-                        break;
-                    }
-                    catch (InterruptedException e)
-                    {
-                        if (disabled)
-                            throw new UncheckedInterruptedException(e);
-                        restoreInterrupt = true;
-                    }
-                }
+                thread.observe(ObservableAction.Kind.NEMESIS_CAPTURED, thread, "Nemesis on preMonitorEnter");
+                InterceptUtils.pause(thread, NEMESIS, disabled, this::captureWaitSite);
             }
 
             MonitorState state = state(monitor);
@@ -741,6 +723,7 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
                         throw new AssertionError("Thread " + thread + " is running but is not simulated");
 
                     checkForDeadlock(thread, state.heldBy);
+                    thread.observe(ObservableAction.Kind.MONITOR_CONTENTION, thread, "Unbounded wait on monitor contention");
                     InterceptedMonitorWait wait = new InterceptedMonitorWait(UNBOUNDED_WAIT, 0L, state, thread, captureWaitSite(thread));
                     wait.suspendedMonitorDepth = 1;
                     state.log("monitorenter_wait", thread);

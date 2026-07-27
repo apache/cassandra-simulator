@@ -72,10 +72,8 @@ import static org.apache.cassandra.utils.Simulate.With.MONITORS;
 
 /**
  * A generic append-only journal with some special features:
- * <p><ul>
- * <li>Records can be looked up by key
- * <li>Invalidated records get purged during segment compaction
- * </ul><p>
+ * - Records can be looked up by key.
+ * - Invalidated records get purged during segment compaction.
  *
  * Segment lifecycle:
  *
@@ -250,10 +248,10 @@ public class Journal<K, V> implements Shutdownable
 
     /**
      * Looks up a record by the provided id.
-     * <p/>
+     *
      * Looking up an invalidated record may or may not return a record, depending on
      * compaction progress.
-     * <p/>
+     *
      * In case multiple copies of the record exist in the log (e.g. because of user retries),
      * the first one found will be returned.
      *
@@ -322,10 +320,10 @@ public class Journal<K, V> implements Shutdownable
 
     /**
      * Looks up a record by the provided id, if the value satisfies the provided condition.
-     * <p/>
+     *
      * Looking up an invalidated record may or may not return a record, depending on
      * compaction progress.
-     * <p/>
+     *
      * In case multiple copies of the record exist in the log (e.g. because of user retries),
      * and more than one of them satisfy the provided condition, the first one found will be returned.
      *
@@ -370,10 +368,10 @@ public class Journal<K, V> implements Shutdownable
 
     /**
      * Looks up a record by the provided id.
-     * <p/>
+     *
      * Looking up an invalidated record may or may not return a record, depending on
      * compaction progress.
-     * <p/>
+     *
      * In case multiple copies of the record exist in the log (e.g. because of user retries),
      * only the first found record will be consumed.
      *
@@ -400,7 +398,7 @@ public class Journal<K, V> implements Shutdownable
 
     /**
      * Synchronously write a record to the journal.
-     * <p/>
+     *
      * Blocks until the record has been deemed durable according to the journal flush mode.
      *
      * @param id user-provided record id, expected to roughly correlate with time and go up
@@ -414,7 +412,7 @@ public class Journal<K, V> implements Shutdownable
     /**
      * Asynchronously write a record to the journal. Writes to the journal in the calling thread,
      * but doesn't wait for flush.
-     * <p/>
+     *
      * Executes the supplied callback on the executor provided once the record has been durably written to disk
      *
      * @param id user-provided record id, expected to roughly correlate with time and go up

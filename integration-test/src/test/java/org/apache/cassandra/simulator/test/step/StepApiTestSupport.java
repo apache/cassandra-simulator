@@ -19,7 +19,7 @@
 package org.apache.cassandra.simulator.test.step;
 
 import org.apache.cassandra.simulator.Simulator;
-import org.apache.cassandra.simulator.context.SharedTestState;
+import org.apache.cassandra.simulator.testutils.SharedTestState;
 import org.junit.jupiter.api.BeforeEach;
 
 public abstract class StepApiTestSupport

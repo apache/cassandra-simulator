@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Verifies that threads created inside the ASM-transformed classloader are
  * {@link InterceptibleThread} instances, confirming full instrumentation.
  */
-public class FullyInstrumentedTest
+public class InterceptibleThreadTest
 {
     @Test
     void spawnedThreadIsInterceptible()

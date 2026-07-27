@@ -1,4 +1,5 @@
 rootProject.name = 'standalone-simulator'
+include 'test-utils'
 include 'simulator-context'
 include 'simulator-asm'
 include 'simulator-core'

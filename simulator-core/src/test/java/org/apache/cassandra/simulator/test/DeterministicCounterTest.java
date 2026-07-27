@@ -30,12 +30,12 @@ import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunn
  * blocks are fully serialised by the simulator and that the same seed always produces
  * the same interleaving.
  *
- * <p>The ASM transformer rewrites {@code synchronized} blocks into
+ * The ASM transformer rewrites {@code synchronized} blocks into
  * {@code preMonitorEnter}/{@code preMonitorExit} calls, putting all lock
  * acquisition under simulator scheduler control.  With {@code monitorDelayChance = 1.0f},
  * every lock acquisition yields to the scheduler, maximising interleaving exploration.
  *
- * <p>Assertions are placed inside the {@link SerializableRunnable} body rather than
+ * Assertions are placed inside the {@link SerializableRunnable} body rather than
  * outside, because the body is serialized and deserialized into the instance classloader:
  * any array captured from the outer scope would be a separate copy, so writes inside
  * the simulation would not be visible outside.  Throwing inside the body causes

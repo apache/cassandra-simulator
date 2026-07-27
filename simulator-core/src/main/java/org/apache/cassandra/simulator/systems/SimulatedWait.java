@@ -36,22 +36,21 @@ import static org.apache.cassandra.simulator.systems.InterceptorOfGlobalMethods.
  * Returns {@code null} when not under simulation - callers should fall back to their
  * non-simulated blocking path.
  *
- * <h3>Usage in a blocking method</h3>
- * <pre>{@code
- *   public void await() throws InterruptedException {
- *       InterceptedConditionWait w = SimulatedWait.begin(Kind.UNBOUNDED_WAIT, 0, inner);
- *       if (w == null) { inner.await(); return; }   // non-simulator path
- *       w.await();                                    // simulator path
- *   }
- * }</pre>
+ * Usage in a blocking method:
  *
- * <h3>Usage in a signalling method</h3>
- * <pre>{@code
- *   public void signal() {
- *       inner.signal();                                                       // always
- *       if (pending != null) pending.interceptWakeup(SIGNAL, Thread.currentThread()); // simulator
- *   }
- * }</pre>
+ *     public void await() throws InterruptedException {
+ *         InterceptedConditionWait w = SimulatedWait.begin(Kind.UNBOUNDED_WAIT, 0, inner);
+ *         if (w == null) { inner.await(); return; }   // non-simulator path
+ *         w.await();                                  // simulator path
+ *     }
+ *
+ * Usage in a signalling method:
+ *
+ *     public void signal() {
+ *         inner.signal();
+ *         if (pending != null)
+ *             pending.interceptWakeup(SIGNAL, Thread.currentThread());
+ *     }
  */
 public final class SimulatedWait
 {

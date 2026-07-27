@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-package org.apache.cassandra.simulator.context;
+package org.apache.cassandra.simulator.testutils;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -24,19 +24,15 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Shared mutable state for step-by-step simulator tests.
  *
- * This class MUST live in the {@code org.apache.cassandra.simulator.context} package
- * because IsolatedClassLoader.DEFAULT_SHARED_FILTER hard-codes that package
- * as always-shared.  When instrumented code running inside the instance classloader
- * touches {@code SharedTestState.threadRan}, the JVM delegates the class lookup to
- * the shared (system) classloader, returning the same {@code Class} object -- and
- * therefore the same static field instance -- that the outer test thread sees.
+ * This class lives outside {@code org.apache.cassandra.simulator.test} so that
+ * Simulator delegates its loading to the shared classloader. Instrumented code and
+ * the test harness therefore access the same static fields across the classloader boundary.
  *
  * Usage:
- * <pre>
- *   SharedTestState.reset();   // in @BeforeEach
- *   // ... run simulation steps ...
- *   assertEquals(1, SharedTestState.threadRan.get());
- * </pre>
+ *
+ *     SharedTestState.reset();   // in @BeforeEach
+ *     // ... run simulation steps ...
+ *     assertEquals(1, SharedTestState.threadRan.get());
  */
 public class SharedTestState
 {

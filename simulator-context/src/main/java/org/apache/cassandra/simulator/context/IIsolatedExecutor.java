@@ -62,6 +62,37 @@ public interface IIsolatedExecutor
     interface DynamicFunction<T> { <R extends T> R apply(R in); }
     interface SerializableDynamicFunction<T>                                                                      extends DynamicFunction<T>, Serializable {}
 
+    interface UncheckedSerializableRunnable extends SerializableRunnable {
+        default void run()
+        {
+            try
+            {
+                runThrowing();
+            }
+            catch (Throwable e)
+            {
+                throw new RuntimeException(e);
+            }
+        }
+
+        void runThrowing() throws Throwable;
+    }
+
+    interface UncheckedRunnable extends Runnable {
+        default void run()
+        {
+            try
+            {
+                runThrowing();
+            }
+            catch (Throwable e)
+            {
+                throw new RuntimeException(e);
+            }
+        }
+
+        void runThrowing() throws Throwable;
+    }
     // ── Execution ────────────────────────────────────────────────────────────
 
     <O> Supplier<Future<O>>        supplyAsync(SerializableSupplier<O> call);

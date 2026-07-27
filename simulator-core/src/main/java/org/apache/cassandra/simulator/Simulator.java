@@ -72,26 +72,25 @@ import static org.apache.cassandra.simulator.InterceptHelper.methodDescriptor;
 /**
  * Thin orchestrator that wires together all simulator subsystems for testing.
  *
- * <p>The public API is intentionally narrow: create a simulator with a seed, start it,
+ * The public API is intentionally narrow: create a simulator with a seed, start it,
  * run one or more {@link IIsolatedExecutor.SerializableRunnable} bodies through the
- * ASM-transformed classloader, and stop it.  All thread creation, locking, and coordination
+ * ASM-transformed classloader, and stop it. All thread creation, locking, and coordination
  * inside the bodies use standard Java concurrency primitives ({@code synchronized},
  * {@link java.util.concurrent.CountDownLatch}, {@link Thread#start()}, etc.) which the
  * ASM transformer rewrites to simulator-controlled equivalents.
  *
- * <p>Typical usage:
- * <pre>
- *   try (Simulator sim = new Simulator(42L, "org/example/application/")) {
- *       sim.simulate((SerializableRunnable) () -&gt; {
- *           // natural Java concurrency - all intercepted by ASM
- *           CountDownLatch latch = new CountDownLatch(1);
- *           new Thread(() -&gt; { latch.countDown(); }).start();
- *           latch.await();
- *       });
- *   }
- * </pre>
+ * Typical usage:
  *
- * <p>The {@code monitorDelayChance} parameter controls how aggressively the simulator
+ *     try (Simulator sim = new Simulator(42L, "org/example/application/")) {
+ *         sim.simulate((SerializableRunnable) () -> {
+ *             // natural Java concurrency - all intercepted by ASM
+ *             CountDownLatch latch = new CountDownLatch(1);
+ *             new Thread(() -> { latch.countDown(); }).start();
+ *             latch.await();
+ *         });
+ *     }
+ *
+ * The {@code monitorDelayChance} parameter controls how aggressively the simulator
  * injects scheduling points at {@code synchronized} block entry.  A value of {@code 0f}
  * means no delays (threads acquire uncontended locks without yielding); {@code 1.0f}
  * means every {@code synchronized} entry yields, maximising interleaving exploration.
@@ -316,13 +315,13 @@ public class Simulator implements AutoCloseable
      * Register a simulation-aware replacement for a class or interface.
      * Must be called before {@link #ensureStarted()} (or before the first {@link #simulate} call).
      *
-     * <p><b>Interface target</b> (e.g. {@code WaitQueue.class}):
+     * Interface target (e.g. {@code WaitQueue.class}):
      * Scans the interface for {@link Intercept}-annotated static factory methods and generates
-     * {@link InterceptRule.FactoryMethod} ASM redirect rules for each one.  Also validates that
-     * {@code implClass} overrides every {@link Intercept}-annotated <em>instance</em> method, or
+     * {@link InterceptRule.FactoryMethod} ASM redirect rules for each one. Also validates that
+     * {@code implClass} overrides every {@link Intercept}-annotated instance method, or
      * that unoverridden methods are annotated {@link NoSimulation} on the interface.
      *
-     * <p><b>Concrete class target</b> (e.g. {@code CountDownLatch.class}):
+     * Concrete class target (e.g. {@code CountDownLatch.class}):
      * Generates a {@link InterceptRule.Constructor} rule so that every {@code new target(...)}
      * in instrumented code creates an {@code implClass} instance instead.  Also verifies that
      * {@code implClass} has constructors compatible with {@code target}'s public constructors.
@@ -487,16 +486,14 @@ public class Simulator implements AutoCloseable
      * {@link IsolatedClassLoader}, wrapping each in a simulated thread, and executing
      * them under scheduler control.
      *
-     * <p>Inside the bodies, standard Java concurrency primitives are transparently
+     * Inside the bodies, standard Java concurrency primitives are transparently
      * intercepted by the ASM transformer:
-     * <ul>
-     *   <li>{@code CountDownLatch.await/countDown} -> scheduler-controlled through instrumented AQS</li>
-     *   <li>{@code thread.start()} -> scheduler-controlled thread start</li>
-     *   <li>{@code synchronized} blocks -> simulator-controlled monitor acquire/release</li>
-     *   <li>{@code LockSupport.park/unpark} -> scheduler-controlled park/unpark</li>
-     * </ul>
+     * - {@code CountDownLatch.await/countDown} becomes scheduler-controlled through instrumented AQS.
+     * - {@code thread.start()} becomes a scheduler-controlled thread start.
+     * - {@code synchronized} blocks use simulator-controlled monitor acquire/release.
+     * - {@code LockSupport.park/unpark} becomes scheduler-controlled park/unpark.
      *
-     * <p>Assertions thrown inside bodies propagate through {@link #close()}.
+     * Assertions thrown inside bodies propagate through {@link #close()}.
      *
      * @param bodies serializable runnables to execute as simulated threads
      * @return number of actions executed
@@ -550,7 +547,7 @@ public class Simulator implements AutoCloseable
     /**
      * Prepare a simulation for step-by-step execution.
      *
-     * <p>The bodies are serialized into an {@link IsolatedClassLoader}, wrapped in
+     * The bodies are serialized into an {@link IsolatedClassLoader}, wrapped in
      * simulated thread actions, and queued in an {@link ActionSchedule} - but nothing
      * executes until the caller drives the returned {@link Session}.
      *

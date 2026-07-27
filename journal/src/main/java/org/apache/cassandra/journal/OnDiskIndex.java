@@ -40,7 +40,7 @@ import static org.apache.cassandra.utils.FBUtilities.updateChecksumLong;
 
 /**
  * An on-disk (memory-mapped) index for a completed flushed segment.
- * <p/>
+ *
  * TODO (expected): block-level CRC
  */
 final class OnDiskIndex<K> extends Index<K>

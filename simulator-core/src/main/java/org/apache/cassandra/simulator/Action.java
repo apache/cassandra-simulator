@@ -362,12 +362,12 @@ public abstract class Action implements PriorityQueueNode
     /** The immediate parent, and furthest ancestor of this Action */
     protected Action parent, origin = this, pseudoParent;
 
-    /** The number of direct consequences of this action that have not <i>transitively</i> terminated */
+    /** The number of direct consequences of this action that have not transitively terminated */
     private int childCount;
 
     /**
      * Consequences marked WITHHOLD are kept in their parent (or parent thread's) {@code withheld} queue until all
-     * other immediate children have <i>transitively</i> terminated their execution
+     * other immediate children have transitively terminated their execution
      */
     private DefaultPriorityQueue<Action> withheld;
 
