@@ -15,3 +15,21 @@ rules:
       | "(?:\\.|[^"\\\r\n])*"(*SKIP)(*F)
       | '(?:\\.|[^'\\\r\n])*'(*SKIP)(*F)
       | (?P<FQN>\b(?:[a-z_][A-Za-z0-9_$]*\.)+[A-Z][A-Za-z0-9_$]*\b)
+
+  - id: java.no-html-tags-in-comments
+    languages: [java]
+    severity: ERROR
+    message: Use plain text and Javadoc inline tags instead of HTML tags in comments.
+    paths:
+      include:
+        - "**/src/**/*.java"
+    pattern-regex: |-
+      (?mix)
+      """(?s:.*?)"""(*SKIP)(*F)
+      | "(?:\\.|[^"\\\r\n])*"(*SKIP)(*F)
+      | '(?:\\.|[^'\\\r\n])*'(*SKIP)(*F)
+      | (?P<HTML_COMMENT>
+          //[^\r\n]*</?(?:a|b|blockquote|br|code|dd|div|dl|dt|em|h[1-6]|hr|html|i|img|kbd|li|ol|p|pre|samp|span|strong|sub|sup|table|tbody|td|tfoot|th|thead|tr|ul|var)\b[^>\r\n]*>
+          |
+          /\*(?s:(?:(?!\*/).)*?</?(?:a|b|blockquote|br|code|dd|div|dl|dt|em|h[1-6]|hr|html|i|img|kbd|li|ol|p|pre|samp|span|strong|sub|sup|table|tbody|td|tfoot|th|thead|tr|ul|var)\b[^>]*>)
+        )
