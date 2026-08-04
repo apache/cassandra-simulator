@@ -212,7 +212,7 @@ public class InterceptAgent
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions)
             {
                 if (descriptor.equals("()Ljava/lang/String;") && name.equals("toString"))
-                    return Utils.deterministicToString(super.visitMethod(access, name, descriptor, signature, exceptions));
+                    return AsmUtils.deterministicToString(super.visitMethod(access, name, descriptor, signature, exceptions));
                 else
                     return super.visitMethod(access, name, descriptor, signature, exceptions);
             }

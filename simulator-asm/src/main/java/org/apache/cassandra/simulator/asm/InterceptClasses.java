@@ -312,7 +312,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
 
     static final String shadowRootExternalType = "org.apache.cassandra.simulator.systems.InterceptibleConcurrentHashMap";
     static final String shadowRootType = "org/apache/cassandra/simulator/systems/InterceptibleConcurrentHashMap";
-    static final String originalRootType = Utils.toInternalName(ConcurrentHashMap.class);
+    static final String originalRootType = AsmUtils.toInternalName(ConcurrentHashMap.class);
     static final String shadowOuterTypePrefix = shadowRootType + '$';
     static final String originalOuterTypePrefix = originalRootType + '$';
 
@@ -323,7 +323,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
 
         try
         {
-            String originalType, shadowType = Utils.toInternalName(externalName);
+            String originalType, shadowType = AsmUtils.toInternalName(externalName);
             if (!shadowType.startsWith(shadowOuterTypePrefix))
                 originalType = originalRootType;
             else
@@ -339,7 +339,7 @@ public class InterceptClasses implements BiFunction<String, byte[], byte[]>
                                                    originalType, shadowType, originalRootType, shadowRootType,
                                                    originalOuterTypePrefix, shadowOuterTypePrefix,
                                                    flags, monitorDelayChance.apply(hashCode), nemesis, nemesisFieldSelector, null);
-            transformer.readAndTransform(Utils.readDefinition(originalType + ".class"));
+            transformer.readAndTransform(AsmUtils.readDefinition(originalType + ".class"));
             return transformer.toBytes();
         }
         catch (IOException e)

@@ -43,9 +43,9 @@ import static org.apache.cassandra.simulator.asm.Flag.NEMESIS;
 import static org.apache.cassandra.simulator.asm.Flag.NO_PROXY_METHODS;
 import static org.apache.cassandra.simulator.asm.TransformationKind.HASHCODE;
 import static org.apache.cassandra.simulator.asm.TransformationKind.SYNCHRONIZED;
-import static org.apache.cassandra.simulator.asm.Utils.deterministicToString;
-import static org.apache.cassandra.simulator.asm.Utils.generateTryFinallyProxyCall;
-import static org.apache.cassandra.simulator.asm.Utils.visitEachRefType;
+import static org.apache.cassandra.simulator.asm.AsmUtils.deterministicToString;
+import static org.apache.cassandra.simulator.asm.AsmUtils.generateTryFinallyProxyCall;
+import static org.apache.cassandra.simulator.asm.AsmUtils.visitEachRefType;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ACC_SYNTHETIC;
@@ -67,35 +67,35 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
         public void visitTypeInsn(int opcode, String type)
         {
             super.visitTypeInsn(opcode, type);
-            Utils.visitIfRefType(type, dependentTypes);
+            AsmUtils.visitIfRefType(type, dependentTypes);
         }
 
         @Override
         public void visitFieldInsn(int opcode, String owner, String name, String descriptor)
         {
             super.visitFieldInsn(opcode, owner, name, descriptor);
-            Utils.visitIfRefType(descriptor, dependentTypes);
+            AsmUtils.visitIfRefType(descriptor, dependentTypes);
         }
 
         @Override
         public void visitMethodInsn(int opcode, String owner, String name, String descriptor, boolean isInterface)
         {
             super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
-            Utils.visitEachRefType(descriptor, dependentTypes);
+            AsmUtils.visitEachRefType(descriptor, dependentTypes);
         }
 
         @Override
         public void visitInvokeDynamicInsn(String name, String descriptor, Handle bootstrapMethodHandle, Object... bootstrapMethodArguments)
         {
             super.visitInvokeDynamicInsn(name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments);
-            Utils.visitEachRefType(descriptor, dependentTypes);
+            AsmUtils.visitEachRefType(descriptor, dependentTypes);
         }
 
         @Override
         public void visitLocalVariable(String name, String descriptor, String signature, Label start, Label end, int index)
         {
             super.visitLocalVariable(name, descriptor, signature, start, end, index);
-            Utils.visitIfRefType(descriptor, dependentTypes);
+            AsmUtils.visitIfRefType(descriptor, dependentTypes);
         }
     }
 
@@ -207,7 +207,7 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
     public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value)
     {
         if (dependentTypes != null)
-            Utils.visitIfRefType(descriptor, dependentTypes);
+            AsmUtils.visitIfRefType(descriptor, dependentTypes);
         // org.apache.cassandra.simulator.systems.SimulatedTime.InstanceTime.nanoTime does not change between invokes which causes AbstractQueuedSynchronizer to loop forever,
         // so need to make the threshold negative to avoid the spin loop.
         if (className.equals("java/util/concurrent/locks/AbstractQueuedSynchronizer") && name.equals("SPIN_FOR_TIMEOUT_THRESHOLD"))
@@ -308,7 +308,7 @@ class ClassTransformer extends ClassVisitor implements MethodWriterSink
     @Override
     public AnnotationVisitor visitAnnotation(String descriptor, boolean visible)
     {
-        return Utils.checkForSimulationAnnotations(api, descriptor, super.visitAnnotation(descriptor, visible), (flag, add) -> {
+        return AsmUtils.checkForSimulationAnnotations(api, descriptor, super.visitAnnotation(descriptor, visible), (flag, add) -> {
             if (add) flags.add(flag);
             else flags.remove(flag);
         });

@@ -37,7 +37,7 @@ import static org.objectweb.asm.Opcodes.ATHROW;
 import static org.objectweb.asm.Opcodes.F_SAME1;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
-public class Utils
+public class AsmUtils
 {
     public static String toInternalName(Class<?> clazz)
     {

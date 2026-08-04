@@ -108,6 +108,7 @@ public class Simulator implements AutoCloseable
     private final Debug debug;
     private final ClassLoader classLoader;
     private final ThreadGroup threadGroup;
+    // TODO: this should be improved; rather than storing the prefix here, we should instead store the policy
     private final String classTransformationPrefix;
     private final AtomicReference<Throwable> firstUncaught = new AtomicReference<>();
     private final float monitorDelayChance;

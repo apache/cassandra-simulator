@@ -311,7 +311,7 @@ class GlobalMethodTransformer extends MethodVisitor
     @Override
     public AnnotationVisitor visitAnnotation(String descriptor, boolean visible)
     {
-        return Utils.checkForSimulationAnnotations(api, descriptor, super.visitAnnotation(descriptor, visible), (flag, add) -> {
+        return AsmUtils.checkForSimulationAnnotations(api, descriptor, super.visitAnnotation(descriptor, visible), (flag, add) -> {
             switch (flag)
             {
                 default: throw new AssertionError();
