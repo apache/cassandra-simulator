@@ -488,8 +488,9 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
 
         public static void uncaughtException(Thread thread, Throwable throwable)
         {
-            logger().log(Logger.Level.ERROR, "Exception in thread " + thread, throwable);
+            // record before logging: logging may park the thread, letting the simulation finish before we report
             methods.uncaughtException(thread, throwable);
+            logger().log(Logger.Level.ERROR, "Exception in thread " + thread, throwable);
         }
 
         // Future#get()  [GlobalMethodTransformer, GLOBAL_METHODS, INVOKEINTERFACE]
