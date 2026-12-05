@@ -26,12 +26,12 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import static org.apache.cassandra.simulator.asm.TransformationKind.MONITOR;
 
@@ -86,7 +86,7 @@ class MonitorMethodTransformer extends MethodNode
     int loadParamsAndReturnInvokeCode()
     {
         if (isInstanceMethod)
-            instructions.add(new IntInsnNode(Opcodes.ALOAD, 0));
+            instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
 
         ListIterator<LocalVariableNode> it = localVariables.listIterator();
         while (it.hasNext())
@@ -116,7 +116,7 @@ class MonitorMethodTransformer extends MethodNode
                             opcode = Opcodes.ILOAD;
                             break;
                     }
-                    instructions.add(new IntInsnNode(opcode, cur.index));
+                    instructions.add(new VarInsnNode(opcode, cur.index));
                 }
             }
         }
@@ -129,7 +129,7 @@ class MonitorMethodTransformer extends MethodNode
 
     void pushRef()
     {
-        if (isInstanceMethod) instructions.add(new IntInsnNode(Opcodes.ALOAD, 0));
+        if (isInstanceMethod) instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
         else instructions.add(new LdcInsnNode(Type.getType('L' + className + ';')));
     }
 
@@ -252,9 +252,9 @@ class MonitorMethodTransformer extends MethodNode
         instructions.add(new InsnNode(returnCode()));
         instructions.add(getLabelNode(except));
         instructions.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[]{ "java/lang/Throwable" }));
-        instructions.add(new IntInsnNode(Opcodes.ASTORE, maxLocalParams));
+        instructions.add(new VarInsnNode(Opcodes.ASTORE, maxLocalParams));
         invokePreMonitorExit();
-        instructions.add(new IntInsnNode(Opcodes.ALOAD, maxLocalParams));
+        instructions.add(new VarInsnNode(Opcodes.ALOAD, maxLocalParams));
         instructions.add(new InsnNode(Opcodes.ATHROW));
         instructions.add(getLabelNode(end));
         methodWriterSink.writeSyntheticMethod(MONITOR, this);
@@ -299,28 +299,28 @@ class MonitorMethodTransformer extends MethodNode
                 // catch2 { monitorexit; throw }
                 instructions.add(getLabelNode(normalRetExcept));
                 instructions.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[]{ "java/lang/Throwable" }));
-                instructions.add(new IntInsnNode(Opcodes.ASTORE, maxLocalParams));
+                instructions.add(new VarInsnNode(Opcodes.ASTORE, maxLocalParams));
                 pushRef();
                 invokeMonitor(Opcodes.MONITOREXIT);
-                instructions.add(new IntInsnNode(Opcodes.ALOAD, maxLocalParams));
+                instructions.add(new VarInsnNode(Opcodes.ALOAD, maxLocalParams));
                 instructions.add(new InsnNode(Opcodes.ATHROW));
                 // }
             }
             // catch1 { try3 { preMonitorExit; monitorexit; throw
             instructions.add(getLabelNode(except));
             instructions.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[]{ "java/lang/Throwable" }));
-            instructions.add(new IntInsnNode(Opcodes.ASTORE, maxLocalParams));
+            instructions.add(new VarInsnNode(Opcodes.ASTORE, maxLocalParams));
             invokePreMonitorExit();
             invokeMonitor(Opcodes.MONITOREXIT);
-            instructions.add(new IntInsnNode(Opcodes.ALOAD, maxLocalParams));
+            instructions.add(new VarInsnNode(Opcodes.ALOAD, maxLocalParams));
             instructions.add(getLabelNode(exceptRetNormal));
             instructions.add(new InsnNode(Opcodes.ATHROW));
             instructions.add(getLabelNode(exceptRetExcept));
             instructions.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[]{ "java/lang/Throwable" }));
-            instructions.add(new IntInsnNode(Opcodes.ASTORE, maxLocalParams));
+            instructions.add(new VarInsnNode(Opcodes.ASTORE, maxLocalParams));
             pushRef();
             invokeMonitor(Opcodes.MONITOREXIT);
-            instructions.add(new IntInsnNode(Opcodes.ALOAD, maxLocalParams));
+            instructions.add(new VarInsnNode(Opcodes.ALOAD, maxLocalParams));
             instructions.add(new InsnNode(Opcodes.ATHROW));
         }
         instructions.add(getLabelNode(end));
