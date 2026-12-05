@@ -18,6 +18,8 @@
 
 package org.apache.cassandra.simulator.test;
 
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -108,8 +110,28 @@ public class UncaughtExceptionRecordedBeforeLoggingTest
             root.addHandler(handler);
     }
 
+    private static int countParkedInGetLocalizedMessage()
+    {
+        int count = 0;
+        for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet())
+        {
+            if (!e.getKey().isAlive())
+                continue;
+            for (StackTraceElement frame : e.getValue())
+            {
+                if (frame.getClassName().endsWith("ParkingWhenLoggedError")
+                    && frame.getMethodName().equals("getLocalizedMessage"))
+                {
+                    count++;
+                    break;
+                }
+            }
+        }
+        return count;
+    }
+
     @Test
-    void uncaughtExceptionIsRecordedEvenIfLoggingItParks()
+    void uncaughtExceptionIsRecordedEvenIfLoggingItParks() throws InterruptedException
     {
         for (long seed = 0; seed <= 2; seed++)
         {
@@ -131,5 +153,16 @@ public class UncaughtExceptionRecordedBeforeLoggingTest
             assertEquals(ParkingWhenLoggedError.class.getName(), thrown.getClass().getName(), "seed=" + seed);
             assertEquals(MESSAGE, thrown.getMessage(), "seed=" + seed);
         }
+
+        // the simulated threads must end once close() has interrupted them, or they keep their
+        // simulation's isolated class loader reachable for the life of the JVM
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        int count = countParkedInGetLocalizedMessage();
+        while (count != 0 && System.nanoTime() < deadline)
+        {
+            Thread.sleep(100);
+            count = countParkedInGetLocalizedMessage();
+        }
+        assertEquals(0, count, "simulated threads still parked in ParkingWhenLoggedError.getLocalizedMessage after Simulator.close()");
     }
 }
