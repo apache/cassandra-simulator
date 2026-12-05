@@ -46,7 +46,8 @@ public class UncaughtExceptionRecordedBeforeLoggingTest
 
     /**
      * Formatting this error parks the thread. Under interception the park deschedules the simulated
-     * thread, and nothing ever wakes it, so the thread never returns from the logging call.
+     * thread, and only the interrupt from Simulator.close() wakes it, so the thread cannot return from
+     * the logging call before close().
      */
     static class ParkingWhenLoggedError extends Error
     {
@@ -58,11 +59,11 @@ public class UncaughtExceptionRecordedBeforeLoggingTest
         @Override
         public String getLocalizedMessage()
         {
-            while (true)
-            {
-                Thread.interrupted();
+            // close() stops simulated threads only by interrupting them, and once interceptWait() has
+            // cleared the interceptor a further park would be a real JVM park that nothing wakes
+            while (!Thread.interrupted())
                 LockSupport.park();
-            }
+            return super.getLocalizedMessage();
         }
     }
 
