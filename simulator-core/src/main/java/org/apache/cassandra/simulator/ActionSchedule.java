@@ -40,10 +40,8 @@ import org.apache.cassandra.simulator.Ordered.Sequence;
 import org.apache.cassandra.simulator.systems.SimulatedTime;
 import org.apache.cassandra.simulator.utils.SafeCollections;
 import org.apache.cassandra.simulator.utils.CloseableIterator;
+import org.apache.cassandra.simulator.utils.IndexedHeap;
 import org.apache.cassandra.simulator.utils.Throwables;
-
-import io.netty.util.internal.DefaultPriorityQueue;
-import io.netty.util.internal.PriorityQueue;
 
 import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 import static org.apache.cassandra.simulator.Action.Modifier.DAEMON;
@@ -167,11 +165,11 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
     //              -> runnable + [runnableByScheduledAt]
     final Map<OrderOn, Sequence> sequences = new HashMap<>();
     // queue of items that are not yet runnable sorted by deadline
-    final PriorityQueue<Action> scheduled = new DefaultPriorityQueue<>(Action::compareByDeadline, 128);
+    final IndexedHeap<Action> scheduled = new IndexedHeap<>(Action::compareByDeadline, 128);
     // queue of items that are runnable (i.e. within scheduler jitter of min deadline) sorted by their execution order (i.e. priority)
-    final PriorityQueue<Action> runnable = new DefaultPriorityQueue<>(Action::compareByPriority, 128);
+    final IndexedHeap<Action> runnable = new IndexedHeap<>(Action::compareByPriority, 128);
     // auxillary queue of items that are runnable so that we may track the time span covered by runnable items we are randomising execution of
-    final PriorityQueue<Action> runnableByDeadline = new DefaultPriorityQueue<>(Action::compareByDeadline, 128);
+    final IndexedHeap<Action> runnableByDeadline = new IndexedHeap<>(Action::compareByDeadline, 128);
 
     private Mode mode;
 
@@ -187,7 +185,7 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
     //                 have a consistent but unique id(), and managing the set of these.
     private int activeDaemonWaveCount;
     private int pendingDaemonWaveCountDown;
-    private DefaultPriorityQueue<Action> pendingDaemonWave;
+    private IndexedHeap<Action> pendingDaemonWave;
 
     private final Iterator<Work> moreWork;
 
@@ -367,7 +365,7 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
         {
             if (work.mode == UNLIMITED)
             {
-                this.pendingDaemonWave = new DefaultPriorityQueue<>(Action::compareByPriority, 128);
+                this.pendingDaemonWave = new IndexedHeap<>(Action::compareByPriority, 128);
             }
             else if (oldMode == UNLIMITED)
             {

@@ -327,7 +327,6 @@ public interface InterceptingExecutor extends OrderOn
                             if (shutdown && remaining < threads.size())
                             {
                                 threads.remove(thread);
-                                thread.onTermination();
                                 if (threads.isEmpty())
                                     isTerminated.signal(); // this has simulator side-effects, so try to perform before we interceptTermination
                                 thread.interceptTermination(true);
@@ -359,7 +358,6 @@ public interface InterceptingExecutor extends OrderOn
                                 {
                                     task = null;
                                     waiting.remove(this);
-                                    thread.onTermination();
                                     if (isShutdown && threads.isEmpty() && waiting.isEmpty() && !isTerminated())
                                         isTerminated.signal();
                                 }
@@ -624,7 +622,6 @@ public interface InterceptingExecutor extends OrderOn
                 }
                 finally
                 {
-                    runDeterministic(thread::onTermination);
                     if (terminating)
                     {
                         synchronized (this)

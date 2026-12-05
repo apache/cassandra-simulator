@@ -34,7 +34,6 @@ import org.apache.cassandra.simulator.context.IIsolatedExecutor;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableBiFunction;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableCallable;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableQuadFunction;
-import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableRunnable;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableSupplier;
 import org.apache.cassandra.simulator.context.IsolatedExecutor;
 import org.apache.cassandra.simulator.systems.InterceptibleThreadFactory.ConcreteInterceptibleThreadFactory;
@@ -49,8 +48,6 @@ import org.apache.cassandra.simulator.systems.SimulatedTime.LocalTime;
 import org.apache.cassandra.simulator.utils.Closeable;
 import org.apache.cassandra.simulator.utils.concurrent.Condition;
 import org.apache.cassandra.simulator.utils.UncheckedInterruptedException;
-
-import io.netty.util.concurrent.FastThreadLocal;
 
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.INFINITE_LOOP;
 import static org.apache.cassandra.simulator.systems.SimulatedAction.Kind.SCHEDULED_DAEMON;
@@ -262,11 +259,10 @@ public class InterceptingExecutorFactory implements Closeable
 
         if (threadGroup == null) threadGroup = this.threadGroup;
         else if (!this.threadGroup.parentOf(threadGroup)) throw new IllegalArgumentException();
-        Runnable onTermination = transferToInstance.apply((SerializableRunnable)FastThreadLocal::removeAll);
         LocalTime time;
         try { time = transferToInstance.apply((SerializableCallable<LocalTime>) SimulatedTime.Global::current).call(); }
         catch (Exception e) { throw new RuntimeException(e); }
-        return factory.create(name, Thread.NORM_PRIORITY, classLoader, uncaughtExceptionHandler, threadGroup, onTermination, time, this, extraInfo, idSupplier);
+        return factory.create(name, Thread.NORM_PRIORITY, classLoader, uncaughtExceptionHandler, threadGroup, time, this, extraInfo, idSupplier);
     }
 
     public SimpleExecutorBuilder<? extends ScheduledExecutorService> configureSequential(String name)

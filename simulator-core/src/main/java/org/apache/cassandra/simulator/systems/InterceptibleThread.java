@@ -29,8 +29,6 @@ import org.apache.cassandra.simulator.systems.SimulatedTime.LocalTime;
 import org.apache.cassandra.simulator.utils.Shared;
 import org.apache.cassandra.simulator.utils.UncheckedInterruptedException;
 
-import io.netty.util.concurrent.FastThreadLocalThread;
-
 import static org.apache.cassandra.simulator.systems.InterceptedWait.Kind.UNBOUNDED_WAIT;
 import static org.apache.cassandra.simulator.systems.InterceptedWait.Kind.WAIT_UNTIL;
 import static org.apache.cassandra.simulator.systems.InterceptedWait.Trigger.INTERRUPT;
@@ -42,7 +40,7 @@ import static org.apache.cassandra.simulator.utils.Shared.Recursive.ALL;
 import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
 
 @Shared(scope = SIMULATION, ancestors = ALL, members = ALL)
-public class InterceptibleThread extends FastThreadLocalThread implements InterceptorOfConsequences
+public class InterceptibleThread extends Thread implements InterceptorOfConsequences
 {
     @Shared(scope = SIMULATION)
     enum WaitTimeKind
@@ -189,7 +187,6 @@ public class InterceptibleThread extends FastThreadLocalThread implements Interc
 
     final Object extraToStringInfo; // optional dynamic extra information for reporting with toString
     final String toString;
-    final Runnable onTermination;
     private final InterceptorOfGlobalMethods interceptorOfGlobalMethods;
     private final LocalTime time;
     private final long id;
@@ -209,10 +206,9 @@ public class InterceptibleThread extends FastThreadLocalThread implements Interc
     // perform any non-deterministic actions
     private int determinismDepth;
 
-    public InterceptibleThread(ThreadGroup group, Runnable target, String name, Object extraToStringInfo, Runnable onTermination, InterceptorOfGlobalMethods interceptorOfGlobalMethods, LocalTime time, long id)
+    public InterceptibleThread(ThreadGroup group, Runnable target, String name, Object extraToStringInfo, InterceptorOfGlobalMethods interceptorOfGlobalMethods, LocalTime time, long id)
     {
         super(group, target, name);
-        this.onTermination = onTermination;
         this.interceptorOfGlobalMethods = interceptorOfGlobalMethods;
         this.time = time;
         // group is nulled on termination, and we need it for reporting purposes, so save the toString
@@ -389,11 +385,6 @@ public class InterceptibleThread extends FastThreadLocalThread implements Interc
         {
             --determinismDepth;
         }
-    }
-
-    public void onTermination()
-    {
-        onTermination.run();
     }
 
     @Override

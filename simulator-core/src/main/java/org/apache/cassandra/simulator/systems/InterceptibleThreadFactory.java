@@ -28,7 +28,7 @@ public interface InterceptibleThreadFactory extends ThreadFactory
     public interface MetaFactory<F extends ThreadFactory> extends Serializable
     {
         F create(String id, int priority, ClassLoader contextClassLoader, Thread.UncaughtExceptionHandler uncaughtExceptionHandler,
-                 ThreadGroup threadGroup, Runnable onTermination, SimulatedTime.LocalTime time, InterceptingExecutorFactory parent, Object extraToStringInfo, Supplier<Long> idSupplier);
+                 ThreadGroup threadGroup, SimulatedTime.LocalTime time, InterceptingExecutorFactory parent, Object extraToStringInfo, Supplier<Long> idSupplier);
     }
 
     /**
@@ -89,17 +89,15 @@ public interface InterceptibleThreadFactory extends ThreadFactory
     public static class ConcreteInterceptibleThreadFactory extends BaseThreadFactory implements InterceptibleThreadFactory
     {
         final InterceptingExecutorFactory parent;
-        final Runnable onTermination;
         final SimulatedTime.LocalTime time;
         final Object extraToStringInfo;
         final Supplier<Long> idSupplier;
 
         public ConcreteInterceptibleThreadFactory(String id, int priority, ClassLoader contextClassLoader, Thread.UncaughtExceptionHandler uncaughtExceptionHandler,
-                                                  ThreadGroup threadGroup, Runnable onTermination, SimulatedTime.LocalTime time,
+                                                  ThreadGroup threadGroup, SimulatedTime.LocalTime time,
                                                   InterceptingExecutorFactory parent, Object extraToStringInfo, Supplier<Long> idSupplier)
         {
             super(id, priority, contextClassLoader, threadGroup, uncaughtExceptionHandler);
-            this.onTermination = onTermination;
             this.time = time;
             this.parent = parent;
             this.extraToStringInfo = extraToStringInfo;
@@ -117,7 +115,7 @@ public interface InterceptibleThreadFactory extends ThreadFactory
         {
             // Can not use NamedThreadFactory.globalPrefix() as this method runs in the App class loader and not the Instance class loader; the ThreadGroup's name can act as a proxy for this.
             String threadName = threadGroup.getName() + '_' + name;
-            InterceptibleThread thread = new InterceptibleThread(threadGroup, runnable, threadName, extraToStringInfo, onTermination, parent.interceptorOfGlobalMethods, time, idSupplier.get());
+            InterceptibleThread thread = new InterceptibleThread(threadGroup, runnable, threadName, extraToStringInfo, parent.interceptorOfGlobalMethods, time, idSupplier.get());
             if (parent.isClosed)
                 thread.trapInterrupts(false);
             return setupThread(thread);
@@ -126,19 +124,17 @@ public interface InterceptibleThreadFactory extends ThreadFactory
 
     public static class PlainThreadFactory extends BaseThreadFactory
     {
-        final Runnable onTermination;
 
         public PlainThreadFactory(String id, int priority, ClassLoader contextClassLoader, Thread.UncaughtExceptionHandler uncaughtExceptionHandler,
-                                  ThreadGroup threadGroup, Runnable onTermination, SimulatedTime.LocalTime time, InterceptingExecutorFactory parent, Object extraToStringInfo, Supplier<Long> idSupplier)
+                                  ThreadGroup threadGroup, SimulatedTime.LocalTime time, InterceptingExecutorFactory parent, Object extraToStringInfo, Supplier<Long> idSupplier)
         {
             super(id, priority, contextClassLoader, threadGroup, uncaughtExceptionHandler);
-            this.onTermination = onTermination;
         }
 
         @Override
         protected Thread newThread(ThreadGroup threadGroup, Runnable runnable, String name)
         {
-            return super.newThread(threadGroup, () -> { try { runnable.run(); } finally { onTermination.run();} }, threadGroup.getName() + '_' + name);
+            return super.newThread(threadGroup, runnable, threadGroup.getName() + '_' + name);
         }
     }
 

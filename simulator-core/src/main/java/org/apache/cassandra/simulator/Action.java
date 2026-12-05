@@ -31,11 +31,8 @@ import com.google.common.base.Preconditions;
 
 import org.apache.cassandra.simulator.Ordered.StrictlyOrdered;
 import org.apache.cassandra.simulator.systems.SimulatedTime;
+import org.apache.cassandra.simulator.utils.IndexedHeap;
 import org.apache.cassandra.simulator.utils.Throwables;
-
-import io.netty.util.internal.DefaultPriorityQueue;
-import io.netty.util.internal.PriorityQueue;
-import io.netty.util.internal.PriorityQueueNode;
 
 import static org.apache.cassandra.simulator.SimulatorProperties.TEST_SIMULATOR_DEBUG;
 import static org.apache.cassandra.simulator.Action.Modifier.DAEMON;
@@ -65,7 +62,7 @@ import static org.apache.cassandra.simulator.utils.CompactLists.append;
 import static org.apache.cassandra.simulator.utils.CompactLists.remove;
 import static org.apache.cassandra.simulator.utils.CompactLists.safeForEach;
 
-public abstract class Action implements PriorityQueueNode
+public abstract class Action implements IndexedHeap.Node
 {
     private static final boolean DEBUG = TEST_SIMULATOR_DEBUG.getBoolean();
 
@@ -369,7 +366,7 @@ public abstract class Action implements PriorityQueueNode
      * Consequences marked WITHHOLD are kept in their parent (or parent thread's) {@code withheld} queue until all
      * other immediate children have transitively terminated their execution
      */
-    private DefaultPriorityQueue<Action> withheld;
+    private IndexedHeap<Action> withheld;
 
     // scheduler and scheduled state
     protected RunnableActionScheduler scheduler;
@@ -378,11 +375,11 @@ public abstract class Action implements PriorityQueueNode
     private double priority; // all actions eventually get prioritised for execution in some order "now"
 
     // used to track the index and priority queue we're being managed for execution by (either by scheduledAt or priority)
-    private PriorityQueue<?> scheduledIn;
+    private IndexedHeap<?> scheduledIn;
     private int scheduledIndex = -1;
 
     // used to track the scheduledAt of events we have moved to actively scheduling/prioritising
-    private PriorityQueue<?> savedIn;
+    private IndexedHeap<?> savedIn;
     private int savedIndex = -1;
 
     public Action(Object description, Modifiers self)
@@ -699,7 +696,7 @@ public abstract class Action implements PriorityQueueNode
     private void addWithheld(Action action)
     {
         if (withheld == null)
-            withheld = new DefaultPriorityQueue<>(Action::compareByPriority, 2);
+            withheld = new IndexedHeap<>(Action::compareByPriority, 2);
         action.advanceTo(WITHHELD);
         action.saveIn(withheld);
     }
@@ -809,14 +806,14 @@ public abstract class Action implements PriorityQueueNode
         this.phase = phase;
     }
 
-    void addTo(PriorityQueue<Action> byDeadline)
+    void addTo(IndexedHeap<Action> byDeadline)
     {
         Preconditions.checkState(scheduledIndex < 0);
         scheduledIn = byDeadline;
         byDeadline.add(this);
     }
 
-    void saveIn(PriorityQueue<Action> saveIn)
+    void saveIn(IndexedHeap<Action> saveIn)
     {
         Preconditions.checkState(savedIndex < 0);
         savedIn = saveIn;
@@ -873,7 +870,7 @@ public abstract class Action implements PriorityQueueNode
     }
 
     @Override
-    public int priorityQueueIndex(DefaultPriorityQueue<?> queue)
+    public int heapIndex(IndexedHeap<?> queue)
     {
         if (queue == scheduledIn) return scheduledIndex;
         else if (queue == savedIn) return savedIndex;
@@ -881,7 +878,7 @@ public abstract class Action implements PriorityQueueNode
     }
 
     @Override
-    public void priorityQueueIndex(DefaultPriorityQueue<?> queue, int i)
+    public void heapIndex(IndexedHeap<?> queue, int i)
     {
         if (queue == scheduledIn) { scheduledIndex = i; if (i < 0) scheduledIn = null; }
         else if (queue == savedIn) { savedIndex = i; if (i < 0) savedIn = null; }

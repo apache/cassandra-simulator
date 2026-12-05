@@ -31,7 +31,6 @@ import org.slf4j.Logger;
 
 import org.apache.cassandra.simulator.utils.Threads;
 
-import io.netty.util.concurrent.FastThreadLocal;
 import picocli.CommandLine;
 
 public class SimulatorUtils
@@ -51,7 +50,6 @@ public class SimulatorUtils
         String delimiter = "\n" + prefix;
         threadMap.forEach((thread, ste) ->
                           logger.error("{}:\n{}", thread, Threads.prettyPrint(ste, false, prefix, delimiter, "")));
-        FastThreadLocal.destroy();
     }
 
     private static void verifyAndlogSimulatorArgs(List<String> args)

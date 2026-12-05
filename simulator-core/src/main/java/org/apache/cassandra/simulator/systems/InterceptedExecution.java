@@ -226,7 +226,6 @@ public interface InterceptedExecution
             }
             finally
             {
-                thread.onTermination();
                 thread.interceptTermination(true);
             }
         }
