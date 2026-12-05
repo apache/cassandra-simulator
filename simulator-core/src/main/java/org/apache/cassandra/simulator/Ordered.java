@@ -26,8 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Function;
 
-import com.google.common.base.Preconditions;
-
 import org.apache.cassandra.simulator.utils.CountingCollection;
 import org.apache.cassandra.simulator.utils.IntrusiveLinkedList;
 import org.apache.cassandra.simulator.utils.IntrusiveLinkedListNode;
@@ -84,7 +82,8 @@ class Ordered extends OrderedLink implements ActionListener
                 }
                 else
                 {
-                    Preconditions.checkState(add.additionalLink == null);
+                    if (add.additionalLink != null)
+                        throw new IllegalStateException();
                     add.additionalLink = new AdditionalOrderedLink(add);
                     next.add(add.additionalLink);
                 }
@@ -265,7 +264,8 @@ class Ordered extends OrderedLink implements ActionListener
 
     boolean waitPostScheduled()
     {
-        Preconditions.checkState(predecessors.isEmpty());
+        if (!predecessors.isEmpty())
+            throw new IllegalStateException();
         if (joinPostScheduling == null)
             return false;
         joinPostScheduling.forEach(this::joinNow);

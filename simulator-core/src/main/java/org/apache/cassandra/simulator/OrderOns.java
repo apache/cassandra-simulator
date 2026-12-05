@@ -20,8 +20,6 @@ package org.apache.cassandra.simulator;
 
 import java.util.ArrayList;
 
-import com.google.common.base.Preconditions;
-
 import org.apache.cassandra.simulator.utils.Shared;
 
 import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
@@ -132,7 +130,8 @@ public interface OrderOns
         @Override
         public OrderOn get(int i)
         {
-            Preconditions.checkArgument((i & 1) == i);
+            if ((i & 1) != i)
+                throw new IllegalArgumentException();
             return i == 0 ? one : two;
         }
     }

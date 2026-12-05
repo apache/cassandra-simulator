@@ -26,8 +26,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
-import javax.annotation.Nullable;
-
 import org.apache.cassandra.simulator.utils.Shared;
 
 import static org.apache.cassandra.simulator.utils.Shared.Recursive.ALL;
@@ -64,14 +62,14 @@ public final class ObservableActions
         emit(kind, null, null);
     }
 
-    public void emit(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
+    public void emit(ObservableAction.Kind kind, Thread target, String detail)
     {
         Sink sink = this.sink;
         if (sink != null)
             sink.emit(kind, null, Thread.currentThread(), target, detail);
     }
 
-    public void emitCustom(String name, @Nullable Thread target, @Nullable String detail)
+    public void emitCustom(String name, Thread target, String detail)
     {
         Sink sink = this.sink;
         if (sink != null)
@@ -85,8 +83,8 @@ public final class ObservableActions
         private final List<ObservableAction> actions = new ArrayList<>();
         private int drained;
 
-        public void emit(ObservableAction.Kind kind, @Nullable String name, Thread thread,
-                         @Nullable Thread target, @Nullable String detail)
+        public void emit(ObservableAction.Kind kind, String name, Thread thread,
+                         Thread target, String detail)
         {
             List<StackTraceElement> stackTrace = Collections.unmodifiableList(Arrays.asList(thread.getStackTrace()));
             Action action = new Action(nextSequence.getAndIncrement(), kind, name,
@@ -125,7 +123,7 @@ public final class ObservableActions
         private final List<StackTraceElement> stackTrace;
         private final String detail;
 
-        private Action(long sequence, Kind kind, @Nullable String name, String threadName, long threadId,
+        private Action(long sequence, Kind kind, String name, String threadName, long threadId,
                        Long targetThreadId, String targetThreadName,
                        List<StackTraceElement> stackTrace, String detail)
         {

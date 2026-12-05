@@ -18,10 +18,9 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.util.Objects;
 import java.util.concurrent.RunnableFuture;
 import java.util.function.Function;
-
-import com.google.common.base.Preconditions;
 
 import org.apache.cassandra.simulator.systems.NotifyThreadPaused.AwaitPaused;
 import org.apache.cassandra.simulator.utils.Shared;
@@ -52,7 +51,7 @@ public interface InterceptedExecution
 
         public InterceptedTaskExecution(InterceptingExecutor executor)
         {
-            Preconditions.checkNotNull(executor);
+            Objects.requireNonNull(executor);
             this.executor = executor;
             executor.addPending(this);
         }
@@ -71,7 +70,8 @@ public interface InterceptedExecution
 
         public void invokeAndAwaitPause(InterceptorOfConsequences interceptor)
         {
-            Preconditions.checkState(!submittedOrCancelled);
+            if (submittedOrCancelled)
+                throw new IllegalStateException();
             executor.submitAndAwaitPause(this, interceptor);
             submittedOrCancelled = true;
         }
@@ -140,7 +140,8 @@ public interface InterceptedExecution
 
         public InterceptedFutureTaskExecution(SimulatedAction.Kind kind, InterceptingExecutor executor, RunnableFuture<T> run, long deadlineNanos)
         {
-            Preconditions.checkArgument(deadlineNanos >= -1);
+            if (deadlineNanos < -1)
+                throw new IllegalArgumentException();
             this.kind = kind;
             this.executor = executor;
             this.run = run;
@@ -168,7 +169,7 @@ public interface InterceptedExecution
         @Override
         public void invokeAndAwaitPause(InterceptorOfConsequences interceptor)
         {
-            Preconditions.checkNotNull(run);
+            Objects.requireNonNull(run);
             executor.submitAndAwaitPause(run, interceptor);
             run = null;
         }

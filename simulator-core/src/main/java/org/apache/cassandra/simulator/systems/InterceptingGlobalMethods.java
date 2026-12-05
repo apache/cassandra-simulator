@@ -25,8 +25,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
-import javax.annotation.Nullable;
-
 import org.apache.cassandra.simulator.RandomSource;
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.systems.InterceptedWait.CaptureSites.Capture;
@@ -44,7 +42,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
 {
     private static final boolean isDeterminismCheckStrict = TEST_SIMULATOR_DETERMINISM_CHECK.convert(name -> "strict".equals(name));
 
-    private final @Nullable LongConsumer onThreadLocalRandomCheck;
+    private final LongConsumer onThreadLocalRandomCheck;
     private final Capture capture;
     private int uniqueUuidCounter = 0;
     private final Consumer<Throwable> onUncaughtException;

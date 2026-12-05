@@ -20,10 +20,7 @@ package org.apache.cassandra.simulator.systems;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import javax.annotation.Nullable;
-
-import com.google.common.base.Preconditions;
+import java.util.Objects;
 
 import org.apache.cassandra.simulator.Action;
 import org.apache.cassandra.simulator.ActionList;
@@ -152,7 +149,7 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
     private InterceptibleThread realThread; // unset until first simulation
 
     private List<Action> consequences; // valid only for one round of simulation, until paused
-    private @Nullable InterceptedWait pausedOn;
+    private InterceptedWait pausedOn;
     private boolean realThreadHasTerminated;
 
     public SimulatedAction(Object description, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, ObservableActions observableActions)
@@ -163,23 +160,23 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
     public SimulatedAction(Object description, Kind kind, OrderOn orderOn, Modifiers self, Modifiers transitive, SimulatedTime time, Debug debug, ObservableActions observableActions)
     {
         super(description, orderOn, self, transitive);
-        Preconditions.checkNotNull(kind);
-        Preconditions.checkNotNull(time);
-        Preconditions.checkNotNull(debug);
+        Objects.requireNonNull(kind);
+        Objects.requireNonNull(time);
+        Objects.requireNonNull(debug);
         this.kind = kind;
         this.time = time;
         this.debug = debug;
-        this.observableActions = Preconditions.checkNotNull(observableActions);
+        this.observableActions = Objects.requireNonNull(observableActions);
     }
 
     @Override
-    public void observe(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
+    public void observe(ObservableAction.Kind kind, Thread target, String detail)
     {
         observableActions.emit(kind, target, detail);
     }
 
     @Override
-    public void observeCustom(String name, @Nullable Thread target, @Nullable String detail)
+    public void observeCustom(String name, Thread target, String detail)
     {
         observableActions.emitCustom(name, target, detail);
     }
@@ -201,7 +198,7 @@ public abstract class SimulatedAction extends Action implements InterceptorOfCon
     }
 
     @Override
-    public void interceptWait(@Nullable InterceptedWait wakeupWith)
+    public void interceptWait(InterceptedWait wakeupWith)
     {
         pausedOn = wakeupWith;
     }

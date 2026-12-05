@@ -27,8 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 
-import com.google.common.base.Preconditions;
-
 import org.apache.cassandra.simulator.Ordered.StrictlyOrdered;
 import org.apache.cassandra.simulator.systems.SimulatedTime;
 import org.apache.cassandra.simulator.utils.IndexedHeap;
@@ -480,7 +478,8 @@ public abstract class Action implements IndexedHeap.Node
      */
     public final ActionList perform()
     {
-        Preconditions.checkState(!(is(RELIABLE) && is(Modifier.DROP)));
+        if (is(RELIABLE) && is(Modifier.DROP))
+            throw new IllegalStateException();
         Throwable fail = safeForEach(listeners, ActionListener::before, this, is(Modifier.DROP) ? DROP : EXECUTE);
         if (fail != null)
         {
@@ -629,7 +628,8 @@ public abstract class Action implements IndexedHeap.Node
                 {
                     // this could be supported in principle by applying the ordering here, but it would be
                     // some work to ensure it doesn't lead to deadlocks so for now just assert we don't use it
-                    Preconditions.checkState(!parent.is(STRICT_CHILD_ORDER) && !parent.is(STRICT_CHILD_OF_PARENT_ORDER));
+                    if (parent.is(STRICT_CHILD_ORDER) || parent.is(STRICT_CHILD_OF_PARENT_ORDER))
+                        throw new IllegalStateException();
                     withheld = true;
                     parent.addWithheld(child);
                 }
@@ -802,28 +802,33 @@ public abstract class Action implements IndexedHeap.Node
 
     void advanceTo(Phase phase)
     {
-        Preconditions.checkArgument(phase.compareTo(this.phase) > 0);
+        if (phase.compareTo(this.phase) <= 0)
+            throw new IllegalArgumentException();
         this.phase = phase;
     }
 
     void addTo(IndexedHeap<Action> byDeadline)
     {
-        Preconditions.checkState(scheduledIndex < 0);
+        if (scheduledIndex >= 0)
+            throw new IllegalStateException();
         scheduledIn = byDeadline;
         byDeadline.add(this);
     }
 
     void saveIn(IndexedHeap<Action> saveIn)
     {
-        Preconditions.checkState(savedIndex < 0);
+        if (savedIndex >= 0)
+            throw new IllegalStateException();
         savedIn = saveIn;
         saveIn.add(this);
     }
 
     void setScheduler(RunnableActionScheduler scheduler)
     {
-        Preconditions.checkState(this.scheduler == null);
-        Preconditions.checkState(this.phase == NASCENT);
+        if (this.scheduler != null)
+            throw new IllegalStateException();
+        if (this.phase != NASCENT)
+            throw new IllegalStateException();
         this.scheduler = scheduler;
     }
 
@@ -846,8 +851,10 @@ public abstract class Action implements IndexedHeap.Node
 
     public void setDeadline(SimulatedTime time, long deadlineNanos)
     {
-        Preconditions.checkState(deadline == 0);
-        Preconditions.checkArgument(deadlineNanos >= deadline);
+        if (deadline != 0)
+            throw new IllegalStateException();
+        if (deadlineNanos < deadline)
+            throw new IllegalArgumentException();
         deadline = deadlineNanos;
         time.onTimeEvent("SetDeadline", deadlineNanos);
     }

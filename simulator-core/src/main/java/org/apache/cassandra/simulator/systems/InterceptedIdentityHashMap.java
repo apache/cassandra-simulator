@@ -23,8 +23,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Set;
-
-import com.google.common.collect.Iterators;
+import java.util.function.Function;
 
 import static org.apache.cassandra.simulator.systems.InterceptorOfSystemMethods.Global.identityHashCode;
 
@@ -120,7 +119,7 @@ public class InterceptedIdentityHashMap<K, V> extends IdentityHashMap<K, V>
             @Override
             public Iterator<K> iterator()
             {
-                return Iterators.transform(wrapped.keySet().iterator(), Key::key);
+                return transform(wrapped.keySet().iterator(), Key::key);
             }
 
             @Override
@@ -145,13 +144,41 @@ public class InterceptedIdentityHashMap<K, V> extends IdentityHashMap<K, V>
             @Override
             public Iterator<Entry<K, V>> iterator()
             {
-                return Iterators.transform(wrapped.entrySet().iterator(), e -> new SimpleEntry<>(e.getKey().key, e.getValue()));
+                return transform(wrapped.entrySet().iterator(), e -> new SimpleEntry<>(e.getKey().key, e.getValue()));
             }
 
             @Override
             public int size()
             {
                 return wrapped.size();
+            }
+        };
+    }
+
+    /**
+     * A lazy view of the given iterator with each element mapped on the way out.
+     * Removal is passed through to the underlying iterator.
+     */
+    private static <F, T> Iterator<T> transform(Iterator<F> iterator, Function<? super F, ? extends T> function)
+    {
+        return new Iterator<T>()
+        {
+            @Override
+            public boolean hasNext()
+            {
+                return iterator.hasNext();
+            }
+
+            @Override
+            public T next()
+            {
+                return function.apply(iterator.next());
+            }
+
+            @Override
+            public void remove()
+            {
+                iterator.remove();
             }
         };
     }

@@ -22,8 +22,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.LongConsumer;
 
-import com.google.common.base.Preconditions;
-
 import org.apache.cassandra.simulator.context.IIsolatedExecutor;
 import org.apache.cassandra.simulator.context.IsolatedExecutor;
 import org.apache.cassandra.simulator.RandomSource;
@@ -377,7 +375,8 @@ public class SimulatedTime
 
     public Closeable setup(int nodeNum, ClassLoader classLoader)
     {
-        Preconditions.checkState(instanceTimes[nodeNum - 1] == null);
+        if (instanceTimes[nodeNum - 1] != null)
+            throw new IllegalStateException();
         InstanceTime instanceTime = new InstanceTime(kindOfDrift.period(nanosDriftRange, random));
         IsolatedExecutor.transferAdhoc((IIsolatedExecutor.SerializableConsumer<LocalTime>) Global::setup, classLoader)
                         .accept(instanceTime);

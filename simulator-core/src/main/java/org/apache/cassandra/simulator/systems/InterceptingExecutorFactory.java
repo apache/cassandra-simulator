@@ -28,8 +28,6 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import com.google.common.annotations.VisibleForTesting;
-
 import org.apache.cassandra.simulator.context.IIsolatedExecutor;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableBiFunction;
 import org.apache.cassandra.simulator.context.IIsolatedExecutor.SerializableCallable;
@@ -323,7 +321,6 @@ public class InterceptingExecutorFactory implements Closeable
         return simulatedExecution.intercept().start(kind, factory(name)::newThread, runnable);
     }
 
-    @VisibleForTesting
     public InterceptedExecution.InterceptedThreadStart startParked(String name, Runnable run)
     {
         return new InterceptedExecution.InterceptedThreadStart(factory(name)::newThread,

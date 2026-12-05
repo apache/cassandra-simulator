@@ -18,8 +18,6 @@
 
 package org.apache.cassandra.simulator.systems;
 
-import javax.annotation.Nullable;
-
 import org.apache.cassandra.simulator.step.ObservableAction;
 import org.apache.cassandra.simulator.utils.Shared;
 
@@ -32,14 +30,14 @@ import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
 @Shared(scope = SIMULATION)
 public interface InterceptorOfObservations
 {
-    static void observeCurrent(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail)
+    static void observeCurrent(ObservableAction.Kind kind, Thread target, String detail)
     {
         Thread thread = Thread.currentThread();
         if (thread instanceof InterceptibleThread)
             ((InterceptibleThread) thread).observe(kind, target, detail);
     }
 
-    static void observeCurrentCustom(String name, @Nullable Thread target, @Nullable String detail)
+    static void observeCurrentCustom(String name, Thread target, String detail)
     {
         Thread thread = Thread.currentThread();
         if (thread instanceof InterceptibleThread)
@@ -51,7 +49,7 @@ public interface InterceptorOfObservations
         observe(kind, null, null);
     }
 
-    void observe(ObservableAction.Kind kind, @Nullable Thread target, @Nullable String detail);
+    void observe(ObservableAction.Kind kind, Thread target, String detail);
 
-    void observeCustom(String name, @Nullable Thread target, @Nullable String detail);
+    void observeCustom(String name, Thread target, String detail);
 }

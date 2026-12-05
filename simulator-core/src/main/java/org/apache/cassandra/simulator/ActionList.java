@@ -28,8 +28,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import com.google.common.collect.Iterators;
-
 import org.apache.cassandra.simulator.OrderOn.StrictSequential;
 import org.apache.cassandra.simulator.utils.Throwables;
 
@@ -77,7 +75,7 @@ public class ActionList extends AbstractCollection<Action>
 
     public Iterator<Action> iterator()
     {
-        return Iterators.forArray(actions);
+        return Arrays.asList(actions).iterator();
     }
 
     public Stream<Action> stream()

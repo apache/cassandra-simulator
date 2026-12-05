@@ -24,7 +24,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
-import com.google.common.util.concurrent.Uninterruptibles;
 import sun.misc.Unsafe;
 
 import org.apache.cassandra.simulator.asm.BuiltInMethodRules;
@@ -59,7 +58,7 @@ final class SimulatorInterceptRules
              new InterceptRule.StaticMethodCall("org/apache/cassandra/utils/Clock", "waitUntil", "(J)V", SYSTEM_METHODS),
              new InterceptRule.StaticMethodCall("org/apache/cassandra/utils/concurrent/Awaitable$SyncAwaitable", "waitUntil", "(Ljava/lang/Object;J)Z", SYSTEM_METHODS),
              new InterceptRule.StaticMethodCall(internalName(UUID.class), "randomUUID", "()Ljava/util/UUID;", SYSTEM_METHODS),
-             new InterceptRule.StaticMethodCall(internalName(Uninterruptibles.class), "sleepUninterruptibly", "(JLjava/util/concurrent/TimeUnit;)V", SYSTEM_METHODS),
+             new InterceptRule.StaticMethodCall("com/google/common/util/concurrent/Uninterruptibles", "sleepUninterruptibly", "(JLjava/util/concurrent/TimeUnit;)V", SYSTEM_METHODS),
              new InterceptRule.StaticMethodCall(internalName(Unsafe.class), "getUnsafe", "()Lsun/misc/Unsafe;", SYSTEM_METHODS),
              new InterceptRule.StaticMethodCall(internalName(Thread.class), "sleep", "(J)V", SYSTEM_METHODS),
              new InterceptRule.StaticMethodCall(internalName(Thread.class), "sleep", "(JI)V", SYSTEM_METHODS),

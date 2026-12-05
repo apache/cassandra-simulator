@@ -22,8 +22,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
-import javax.annotation.Nullable;
-
 /**
  * A runtime fact captured while debug capture is enabled on a {@link Session}.
  *
@@ -85,7 +83,7 @@ public interface ObservableAction
     Kind kind();
 
     /** Stable, namespaced event name for {@link Kind#CUSTOM}; otherwise {@code null}. */
-    @Nullable String name();
+    String name();
 
     /** Name of the thread that emitted the action. */
     String threadName();
@@ -94,14 +92,14 @@ public interface ObservableAction
     long threadId();
 
     /** ID of the affected thread, when it differs from the emitting thread. */
-    @Nullable Long targetThreadId();
+    Long targetThreadId();
 
     /** Name of the affected thread, when it differs from the emitting thread. */
-    @Nullable String targetThreadName();
+    String targetThreadName();
 
     /** Stack trace of the emitting thread at the capture point. */
     List<StackTraceElement> stackTrace();
 
     /** Optional kind-specific data. */
-    @Nullable String detail();
+    String detail();
 }

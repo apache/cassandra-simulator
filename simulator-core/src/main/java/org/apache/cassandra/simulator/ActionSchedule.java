@@ -30,8 +30,6 @@ import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
-import com.google.common.base.Preconditions;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -111,13 +109,15 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
         public Work(Mode mode, List<ActionList> actors)
         {
             this(mode, -1, actors);
-            Preconditions.checkArgument(mode != TIME_LIMITED);
+            if (mode == TIME_LIMITED)
+                throw new IllegalArgumentException();
         }
 
         public Work(long runForNanos, List<ActionList> actors)
         {
             this(TIME_LIMITED, runForNanos, actors);
-            Preconditions.checkArgument(runForNanos > 0);
+            if (runForNanos <= 0)
+                throw new IllegalArgumentException();
         }
 
         public Work(Mode mode, long runForNanos, List<ActionList> actors)
@@ -207,7 +207,8 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
 
     void add(Action action)
     {
-        Preconditions.checkState(action.phase() == CONSEQUENCE);
+        if (action.phase() != CONSEQUENCE)
+            throw new IllegalStateException();
         action.schedule(time, scheduler);
         action.setupOrdering(this);
         if (action.is(STREAM) && !action.is(DAEMON))

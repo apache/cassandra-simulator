@@ -20,8 +20,7 @@ package org.apache.cassandra.simulator;
 
 import java.util.List;
 import java.util.function.LongSupplier;
-
-import com.google.common.collect.ImmutableList;
+import java.util.stream.Stream;
 
 import org.apache.cassandra.simulator.ActionSchedule.Work;
 import org.apache.cassandra.simulator.systems.SimulatedTime;
@@ -29,6 +28,7 @@ import org.apache.cassandra.simulator.utils.CloseableIterator;
 
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
+import static java.util.stream.Collectors.toUnmodifiableList;
 import static org.apache.cassandra.simulator.ActionSchedule.Mode.FINITE;
 import static org.apache.cassandra.simulator.ActionSchedule.Mode.UNLIMITED;
 
@@ -83,7 +83,7 @@ public class ActionPlan
     {
         return new ActionPlan(
                 this.pre.andThen(that.pre),
-                ImmutableList.<ActionList>builder().addAll(this.interleave).addAll(that.interleave).build(),
+                Stream.concat(this.interleave.stream(), that.interleave.stream()).collect(toUnmodifiableList()),
                 that.post.andThen(this.post));
     }
 }

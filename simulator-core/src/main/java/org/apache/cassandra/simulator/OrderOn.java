@@ -18,8 +18,6 @@
 
 package org.apache.cassandra.simulator;
 
-import com.google.common.base.Preconditions;
-
 import org.apache.cassandra.simulator.utils.Shared;
 
 import static org.apache.cassandra.simulator.utils.Shared.Scope.SIMULATION;
@@ -86,7 +84,8 @@ public interface OrderOn extends OrderOns
     @Override
     default OrderOn get(int i)
     {
-        Preconditions.checkArgument(i == 0);
+        if (i != 0)
+            throw new IllegalArgumentException();
         return this;
     }
 
