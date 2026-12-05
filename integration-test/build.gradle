@@ -24,5 +24,4 @@ dependencies {
     testImplementation project(':test-utils')
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
 }

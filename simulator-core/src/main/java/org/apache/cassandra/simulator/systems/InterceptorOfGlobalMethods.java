@@ -18,6 +18,7 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.lang.System.Logger;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.Map;
@@ -35,10 +36,6 @@ import java.util.function.IntSupplier;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
-
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.systems.InterceptedWait.CaptureSites;
 import org.apache.cassandra.simulator.utils.Clock;
@@ -400,7 +397,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
     {
         private static class LoggerHandle
         {
-            private static final Logger logger = LoggerFactory.getLogger(Global.class);
+            private static final Logger logger = System.getLogger(Global.class.getName());
         }
 
         private static Logger logger()
@@ -491,7 +488,7 @@ public interface InterceptorOfGlobalMethods extends InterceptorOfSystemMethods, 
 
         public static void uncaughtException(Thread thread, Throwable throwable)
         {
-            logger().error("Exception in thread {}", thread, throwable);
+            logger().log(Logger.Level.ERROR, "Exception in thread " + thread, throwable);
             methods.uncaughtException(thread, throwable);
         }
 

@@ -18,14 +18,13 @@
 
 package org.apache.cassandra.simulator;
 
+import java.lang.System.Logger;
 import java.lang.management.ManagementFactory;
 import java.lang.management.RuntimeMXBean;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-
-import org.slf4j.Logger;
 
 import org.apache.cassandra.simulator.utils.Threads;
 
@@ -45,7 +44,7 @@ public class SimulatorUtils
         String prefix = "   ";
         String delimiter = "\n" + prefix;
         threadMap.forEach((thread, ste) ->
-                          logger.error("{}:\n{}", thread, Threads.prettyPrint(ste, false, prefix, delimiter, "")));
+                          logger.log(Logger.Level.ERROR, "{0}:\n{1}", thread, Threads.prettyPrint(ste, false, prefix, delimiter, "")));
     }
 
     private static void verifyAndlogSimulatorArgs(List<String> args)

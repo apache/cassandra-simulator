@@ -18,6 +18,7 @@
 
 package org.apache.cassandra.simulator;
 
+import java.lang.System.Logger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -29,9 +30,6 @@ import java.util.NoSuchElementException;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.OrderOn.OrderOnId;
 import org.apache.cassandra.simulator.Ordered.Sequence;
@@ -69,7 +67,7 @@ import static org.apache.cassandra.simulator.SimulatorUtils.failWithOOM;
  */
 public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
 {
-    private static final Logger logger = LoggerFactory.getLogger(ActionList.class);
+    private static final Logger logger = System.getLogger(ActionList.class.getName());
 
     public enum Mode
     {
@@ -321,7 +319,7 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
             Stream<Action> actions;
             if (Ordered.DEBUG)
             {
-                logger.error("Simulation failed to make progress; blocked task graph:");
+                logger.log(Logger.Level.ERROR, "Simulation failed to make progress; blocked task graph:");
                 actions = sequences.values()
                                    .stream()
                                    .flatMap(s -> Stream.concat(s.maybeRunning.stream(), s.next.stream()))
@@ -329,7 +327,7 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
             }
             else
             {
-                logger.error("Simulation failed to make progress. Run with -D{}=true to see the blocked task graph. Blocked tasks:", TEST_SIMULATOR_DEBUG.getKey());
+                logger.log(Logger.Level.ERROR, "Simulation failed to make progress. Run with -D{0}=true to see the blocked task graph. Blocked tasks:", TEST_SIMULATOR_DEBUG.getKey());
                 actions = sequences.values()
                                    .stream()
                                    .filter(s -> s.on instanceof OrderOnId)
@@ -340,9 +338,9 @@ public class ActionSchedule implements CloseableIterator<Object>, LongConsumer
             actions.filter(Action::isStarted)
                    .distinct()
                    .sorted(Comparator.comparingLong(a -> ((long) ((a.isStarted() ? 1 : 0) + (a.isFinished() ? 2 : 0)) << 32) | a.childCount()))
-                   .forEach(a -> logger.error(a.describeCurrentState()));
+                   .forEach(a -> logger.log(Logger.Level.ERROR, a.describeCurrentState()));
 
-            logger.error("Thread stack traces:");
+            logger.log(Logger.Level.ERROR, "Thread stack traces:");
             dumpStackTraces(logger);
             throw failWithOOM();
         }

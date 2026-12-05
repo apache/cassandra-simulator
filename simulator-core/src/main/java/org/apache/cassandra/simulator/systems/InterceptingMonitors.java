@@ -18,6 +18,7 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.lang.System.Logger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -25,9 +26,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.RandomSource;
 import org.apache.cassandra.simulator.step.ObservableAction;
@@ -59,7 +57,7 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
     // from being setup correctly, which causes all nodes to log as <main>
     private static class LoggerHandle
     {
-        private static final Logger logger = LoggerFactory.getLogger(InterceptingMonitors.class);
+        private static final Logger logger = System.getLogger(InterceptingMonitors.class.getName());
     }
 
     protected static Logger logger()
@@ -856,7 +854,7 @@ public abstract class InterceptingMonitors implements InterceptorOfGlobalMethods
                 return; // not really waiting, just hasn't woken up yet
             if (next == waiting)
             {
-                logger().error("Deadlock between {}{} and {}{}", waiting, Threads.prettyPrintStackTrace(waiting, true, ";"), cur, Threads.prettyPrintStackTrace(cur, true, ";"));
+                logger().log(Logger.Level.ERROR, "Deadlock between {0}{1} and {2}{3}", waiting, Threads.prettyPrintStackTrace(waiting, true, ";"), cur, Threads.prettyPrintStackTrace(cur, true, ";"));
                 throw failWithOOM();
             }
             cur = next;

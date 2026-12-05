@@ -18,14 +18,12 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.lang.System.Logger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.utils.Shared;
 import org.apache.cassandra.simulator.utils.concurrent.Condition;
@@ -137,7 +135,7 @@ public interface InterceptedWait extends NotifyThreadPaused
      */
     class InterceptedConditionWait extends NotInterceptedSyncCondition implements InterceptedWait
     {
-        static final Logger logger = LoggerFactory.getLogger(InterceptedConditionWait.class);
+        static final Logger logger = System.getLogger(InterceptedConditionWait.class.getName());
 
         final Kind kind;
         final InterceptibleThread waiting;
@@ -165,7 +163,7 @@ public interface InterceptedWait extends NotifyThreadPaused
 
             if (hasExited)
             {
-                logger.error("{} exited without trigger {}", waiting, captureSites == null ? new CaptureSites(waiting, WAKE_AND_NOW) : captureSites);
+                logger.log(Logger.Level.ERROR, "{0} exited without trigger {1}", waiting, captureSites == null ? new CaptureSites(waiting, WAKE_AND_NOW) : captureSites);
                 throw failWithOOM();
             }
 

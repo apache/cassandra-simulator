@@ -18,6 +18,7 @@
 
 package org.apache.cassandra.simulator.systems;
 
+import java.lang.System.Logger;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
@@ -134,7 +135,7 @@ public class InterceptingGlobalMethods extends InterceptingMonitors implements I
 
         if (!disabled)
         {
-            logger().error("Caught a non-intercepted thread! " + thread, new RuntimeException());
+            logger().log(Logger.Level.ERROR, "Caught a non-intercepted thread! " + thread, new RuntimeException());
             throw failWithOOM();
         }
 

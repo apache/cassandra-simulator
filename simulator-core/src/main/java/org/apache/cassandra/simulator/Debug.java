@@ -18,14 +18,12 @@
 
 package org.apache.cassandra.simulator;
 
+import java.lang.System.Logger;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.simulator.systems.SimulatedTime;
 
@@ -43,7 +41,7 @@ public class Debug
 {
     private static class LoggerHandle
     {
-        private static final Logger logger = LoggerFactory.getLogger(Debug.class);
+        private static final Logger logger = System.getLogger(Debug.class.getName());
     }
 
     private static Logger logger()
@@ -146,15 +144,15 @@ public class Debug
         @Override
         public void before(Action action, Before before)
         {
-            if (logger().isWarnEnabled()) // invoke toString() eagerly to ensure we have the task's description
-                logger().warn(String.format("%6ds %s %s", TimeUnit.NANOSECONDS.toSeconds(time.nanoTime()), before, action));
+            if (logger().isLoggable(Logger.Level.WARNING)) // invoke toString() eagerly to ensure we have the task's description
+                logger().log(Logger.Level.WARNING, String.format("%6ds %s %s", TimeUnit.NANOSECONDS.toSeconds(time.nanoTime()), before, action));
         }
 
         @Override
         public void consequences(ActionList consequences)
         {
-            if (logConsequences && !consequences.isEmpty() && logger().isWarnEnabled())
-                logger().warn(String.format("%6ds Next: %s", TimeUnit.NANOSECONDS.toSeconds(time.nanoTime()), consequences));
+            if (logConsequences && !consequences.isEmpty() && logger().isLoggable(Logger.Level.WARNING))
+                logger().log(Logger.Level.WARNING, String.format("%6ds Next: %s", TimeUnit.NANOSECONDS.toSeconds(time.nanoTime()), consequences));
         }
     }
 
@@ -168,7 +166,7 @@ public class Debug
         @Override
         public void transitivelyAfter(Action finished)
         {
-            logger().warn("Terminated {}", finished);
+            logger().log(Logger.Level.WARNING, "Terminated {0}", finished);
         }
     }
 
